@@ -339,6 +339,9 @@ export function paint(look, { pose, dir, frame, small, talk }) {
     arm(5, top + 1, trunk - 3)
     rect(17, top + 1, 2, 3, shade)
     if (!back) hand(15, top + (frame % 2 ? 0 : 3))
+  } else if (pose === 'remote') {
+    arm(5, top + 1, trunk - 3)
+    rect(17, top + 1, 2, 3, shade)
   } else if (['sheet', 'folder', 'board', 'notes', 'box'].includes(pose)) {
     rect(5, top + 2, 2, 3, shade)
     rect(17, top + 2, 2, 3, shade)
@@ -506,6 +509,13 @@ export function paint(look, { pose, dir, frame, small, talk }) {
     rect(16, hy + 3, 2, 2, '#c9574d')
     rect(16, hy + 8, 2, 2, '#c9574d')
     hand(18, hy + 5)
+  }
+  // il telecomando del proiettore
+  if (pose === 'remote' && !back && !side) {
+    rect(16, top - 3, 3, 6, '#dfe7e5')
+    put(17, top - 2, '#e2574c')
+    put(17, top, '#5f7470')
+    hand(17, top + 2)
   }
   if (pose === 'think' && !back) {
     hand(14, hy + 9)

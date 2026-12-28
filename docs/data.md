@@ -51,6 +51,14 @@ The wait ends when T3 removes the job from the list or closes the task; on resta
 
 **Who moves.** The database never says that an agent has gone over to another conversation: a message coming from there is not enough, and the page does not guess. Only the `moved` entry of `settings.json` says it. No new field is read: for each id written there the page asks for title, kind of link and original conversation, to know whether it exists and where it comes from. Status and waits stay those of T3 Code.
 
+**The built-in browser.** When an agent uses the T3 Code browser, a screen comes down in its room. The registry does not say whether a tab is open: it only says which tools are called and when. So the page writes "using it" and how long since the last touch, never "it is open".
+
+- *What is read*: of the last 40 rows of `turn_items`, and only for those with a turn in progress, the turn (`run_id`), the kind, the status and the time; for tools also the name (`toolName`) and the start (`startedAt`). Never what was asked or answered: no address, title, picture or content. The next round reads only the new rows.
+- *What turns it on*: the tools whose name ends with `preview_open`, `_navigate`, `_act`, `_evaluate`, `_wait_for`, `_snapshot`, `_resize`, `_dialog`, `_recording_start`, `_recording_stop` or `_set_appearance`, whatever comes before. Just looking (`preview_status`, `preview_list`) does not count, and neither does a failed call. `html_preview` and the real Chrome are not the built-in browser.
+- *When it turns off*: on closing (`preview_close`), at the end of the turn, or **60 seconds** after the last call. Between two calls there are almost always less than 20 seconds: with one minute the screen does not go up and down while the agent reads or writes code in between, and does not stay down for long for nothing.
+
+If the agent started before the rows that were read, the card says "for more than". The internal helpers of a provider, which have no turns of their own, are not shown using the browser.
+
 **Floors born from others.** A T3 Code fork is a conversation whose `relationshipToParent` is `fork`. What is read:
 
 - *where it was born*: `parentThreadId`, the original conversation; if that is closed, its title and kind of link are asked for, to write its name. The page climbs up to the first one (`rootThreadId`), which gives the family's floors their colour. In the database the agents of a fork carry the root of the first conversation: the page puts them where whoever called them is;

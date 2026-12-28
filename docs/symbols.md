@@ -24,6 +24,7 @@ The room is split into two halves, one below the other, and further down there i
 | Two-letter tag on the desk | the subscription in use, in the colour chosen in T3 Code |
 | Raised hand and yellow bell | waiting for your answer |
 | Red "!" | an error still open |
+| Remote control in hand | using the T3 Code built-in browser |
 | Percentage above the head | progress of the build; "…" if not known |
 | Flying sheet of paper | a message between two agents |
 | Grey-haired person coming out of the photocopier | a fork was born from the conversation: the second director goes to open the new floor, and carries its name |
@@ -38,6 +39,7 @@ The icon next to the head says what the agent is doing:
 | pencil | writing a file |
 | open book | reading |
 | magnifying glass | searching |
+| window with tabs | uses the built-in browser |
 | cloud | thinking |
 | two people | talking to another agent |
 | gear | using another tool |
@@ -53,6 +55,14 @@ Sentences in italics in the bubbles are jokes. The ones in bold are real data.
 The agents work on this computer, so its area is on every floor. The cabinet shows the load **of the whole computer**, not just of that floor. If a build of another floor is running on it, the card says so, but the build is shown only on its own floor.
 
 The other computers, the build desks, the queue and the emulators are only on the floor chosen with `main`. On the other floors the desks belong to the agents: main ones in front, helpers behind, and whoever does not fit in the rows just below.
+
+## The projector
+
+![The screen is down: two agents are using the built-in browser](images/projector.png)
+
+When an agent on the floor uses the T3 Code built-in browser, the screen comes down and the projector lights up. The plate has the agent's name; if there are more than one it says how many, and a click lists them. Each tab at the top of the screen is one of them, in the colour of their shirt. The page is made up and always the same: the real one is never read.
+
+The screen goes back up when the browser is closed, when the turn ends, or a minute after the last time. Screen up means nobody is using it, not that the tab is closed: that is not known. The real Chrome does not count.
 
 ## Builds
 

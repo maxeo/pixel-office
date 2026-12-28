@@ -150,6 +150,9 @@ export function tasksOf(state, people) {
   return tasks
 }
 
+/** Chi usa il browser interno adesso o l'ha usato poco fa, da chi ha cominciato prima. */
+export const browsersOf = people => people.filter(p => p.browser).sort((a, b) => a.browser.since - b.browser.since)
+
 /** Che cosa fa chi non ha build, prove o attese: scrive, segue i suoi aiutanti, coordina o è libero. */
 export function quietWork(state, person, tasks, people) {
   // lo stato vero, se il registro c'è

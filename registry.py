@@ -1,6 +1,7 @@
 # Legge il registro di T3 Code in SOLA LETTURA. Un giro per ogni riga ricevuta: apre, legge, chiude, risponde con una riga JSON.
 # Escono solo titoli, stati, tempi e campi di servizio scritti qui uno per uno: mai il testo di messaggi, comandi, file o domande.
-import json, sqlite3, sys, time
+import json, re, sqlite3, sys, time
+from datetime import datetime
 from pathlib import Path
 
 P = 'orchestration_v2_projection_'
@@ -8,6 +9,15 @@ ACTIVE = "('queued','preparing','starting','running','waiting')"
 OPEN = "('pending','queued','running','waiting')"
 LIMIT = 0.045  # secondi per giro: oltre, la lettura si interrompe da sola
 QUIET = 8  # secondi: ogni quanto si rilegge per intero un thread dove non lavora nessuno
+HOLD = 60  # secondi: dopo l'ultima chiamata il browser interno conta ancora come in uso. Fra due chiamate passano quasi sempre
+# meno di 20 secondi, e chi intanto legge o scrive codice può metterci un po' di più
+RECENT = 40  # righe: quante delle ultime di un turno si guardano per il browser, al massimo
+# il browser interno di T3 Code, dalla coda del nome: ogni fornitore ci mette davanti un prefisso suo. `preview_status` e
+# `preview_list` guardano soltanto, quindi non ci sono
+BROWSES = re.compile(
+    r'(^|[^a-zA-Z])preview_(open|navigate|act|evaluate|wait_for|snapshot|resize|dialog|recording_start|recording_stop|set_appearance)$'
+)
+CLOSES = re.compile(r'(^|[^a-zA-Z])preview_close$')
 SLOW = 30  # lo stesso per quello che cambia di rado: progetti, conversazioni chiuse, PR, sforzo
 
 
@@ -76,6 +86,13 @@ QUERIES = {
         CASE WHEN type = 'dynamic_tool' THEN json_extract(payload_json, '$.toolName') END tool
         FROM {P}turn_items
         WHERE thread_id = ? AND status IN ('pending','running','waiting') ORDER BY ordinal DESC LIMIT 1""",
+    # le ultime righe del turno in corso, dopo quelle già viste: solo per sapere se usa il browser interno. Dello strumento si
+    # leggono nome, stato e tempi, mai che cosa gli è stato chiesto né che cosa ha risposto
+    'calls': f"""SELECT ordinal, run_id run, status, updated_at updated, type = 'dynamic_tool' tool,
+        CASE WHEN type = 'dynamic_tool' THEN json_extract(payload_json, '$.toolName') END name,
+        CASE WHEN type = 'dynamic_tool' THEN json_extract(payload_json, '$.startedAt') END started
+        FROM {P}turn_items
+        WHERE thread_id = ? AND ordinal > ? ORDER BY ordinal DESC LIMIT {RECENT}""",
     'asks': f"""SELECT kind, created_at created
         FROM {P}runtime_requests
         WHERE thread_id = ? AND status = 'pending' ORDER BY created_at LIMIT 1""",
@@ -117,6 +134,43 @@ QUERIES = {
     'projects': 'SELECT project_id id, title, created_at created FROM projection_projects',
 }
 stamp = lambda ago: time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time.time() - ago))
+
+
+moment = lambda text: datetime.fromisoformat(text.replace('Z', '+00:00')).timestamp()
+
+
+def browse(was, calls, run, now):
+    """Da dove si era arrivati (`was`) e dalle righe nuove, in ordine: il punto da tenere, e l'uso del browser adesso o None.
+
+    Il punto si ferma prima della prima chiamata ancora in corso, che al giro dopo si rilegge com'è finita."""
+    if not was or was['run'] != run:
+        was = {'run': run, 'after': -1, 'since': None, 'last': None, 'more': False}
+    first, at, kept = was['after'] < 0, dict(was), None
+    for c in calls:
+        busy = c['status'] in ('pending', 'running', 'waiting')
+        name = c['name'] or ''
+        if c['run'] == run and c['tool'] and busy and (not name or BROWSES.search(name) or CLOSES.search(name)):
+            kept = kept or dict(at)
+        at['after'] = c['ordinal']
+        if c['run'] != run:
+            continue
+        if CLOSES.search(name) and c['status'] == 'completed':
+            at.update(since=None, last=None, more=False, open=False)
+        # una chiamata andata male non dice che il browser è in uso
+        elif BROWSES.search(name) and (busy or c['status'] == 'completed'):
+            start = moment(c['started'] or c['updated'])
+            if at['since'] is None or start - at['last'] > HOLD:
+                # le righe lette cominciano poco prima: può averlo usato anche da prima, e non si sa
+                cut = first and len(calls) == RECENT and calls[0]['run'] == run and start - moment(calls[0]['updated']) <= HOLD
+                at.update(since=start, last=start, more=cut)
+            at['last'] = max(at['last'], now if busy else moment(c['updated']))
+            at['open'] = at.get('open', False) or busy
+    used = at['since'] is not None and now - at['last'] <= HOLD
+    now_open = used and at.get('open', False)
+    for x in (at, kept or {}):
+        x.pop('open', None)
+    out = {'since': round(at['since'] * 1000), 'last': round(at['last'] * 1000), 'open': now_open, 'more': at['more']} if used else None
+    return kept or at, out
 
 
 memory = {}  # chiave → (scadenza, valore): fra un giro e l'altro si tiene solo quello che esce comunque da qui
@@ -228,6 +282,15 @@ def read(path, moved={}):
             if live or busy:
                 memory.pop(('thread', i), None)
             t.update(kept(('thread', i), QUIET, lambda: whole(i, t, live)))
+            # solo a turno vivo: quando finisce, il browser non lo sta usando più nessuno
+            key, browser = ('browser', i), None
+            if live:
+                was = memory.get(key)
+                after = was['after'] if was and was['run'] == live['id'] else -1
+                memory[key], browser = browse(was, optional('calls', i, after)[::-1], live['id'], time.time())
+            else:
+                memory.pop(key, None)
+            t['browser'] = browser
             slow = kept(
                 ('slow', i),
                 SLOW,

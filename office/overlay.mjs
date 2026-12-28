@@ -18,7 +18,7 @@ import {
 } from '../cards.mjs'
 import { T, person } from '../lang/index.mjs'
 import { placeBubbles } from './bubbles.mjs'
-import { lastTouchOf, phaseOf } from './scene.mjs'
+import { browsersOf, lastTouchOf, phaseOf } from './scene.mjs'
 import { ACCENT, OPERATION_ICONS, PHASE_ICONS, isOver, paceOf, timeLeft } from './furniture.mjs'
 import { chipOf } from './sprites.mjs'
 import { alarmOf, failed, leftText, scheduleText, whenText } from './schedule.mjs'
@@ -230,6 +230,9 @@ const signOf = (p, work) => {
     : ''
 }
 
+/** Il browser interno, per chi lo usa: da quando, o quanto fa. */
+const browserText = ({ since, last, open, more }, now) =>
+  `${T.card.browsing(span(now - since), more)}${open ? '' : ` · ${T.card.browsed(span(now - last))}`}`
 /** Da dove è nato un piano, se si è riunito e da quanto, o se la riunione aspetta: una riga per cosa. */
 export function forkLines({ fork }, now) {
   if (!fork) return []
@@ -267,12 +270,16 @@ export function cardOf(id, { state, people, bodies, problems, phases = [], visit
     const tasks = mine.map(b => b.task).filter(Boolean),
       open = problem && !tasks.some(t => t.item.failed)
     return `<h2>${safe(p.name)}</h2><div class="small">${safe(roleText(p, people))}${p.what ? ` · ${safe(p.what)}` : ''}</div><div class="work">${signOf(p, mine[0].work)}${safe(workText(state, p, mine[0].work, people))}</div>
-${p.role === 'lead' && state.floor?.fork ? `<div class="item small">${forkLines(state.floor, now).map(safe).join('<br>')}</div>` : ''}${registryHtml(p, now)}${tasks.map(t => taskHtml(t, now)).join('')}${leftHtml(state, p, now)}${open ? `<div class="item"><div class="small"><span class="sign bad">!</span> ${T.card.openError(safe(problem.text))}</div>${fallen(problem) || (problem.turn ? '' : `<div class="fallen">${T.card.buildFailed}</div>`)}</div>` : ''}${filesHtml(state, p, now)}`
+${p.role === 'lead' && state.floor?.fork ? `<div class="item small">${forkLines(state.floor, now).map(safe).join('<br>')}</div>` : ''}${p.browser ? `<div class="item small">${T.card.browser}: ${browserText(p.browser, now)}</div>` : ''}${registryHtml(p, now)}${tasks.map(t => taskHtml(t, now)).join('')}${leftHtml(state, p, now)}${open ? `<div class="item"><div class="small"><span class="sign bad">!</span> ${T.card.openError(safe(problem.text))}</div>${fallen(problem) || (problem.turn ? '' : `<div class="fallen">${T.card.buildFailed}</div>`)}</div>` : ''}${filesHtml(state, p, now)}`
   }
   if (kind === 'limits')
     return state.limits?.length
       ? `<h2>${T.card.limits}</h2><div class="small">${T.card.limitsHelp}</div><div class="limits">${state.limits.map(l => limitHtml(l, now)).join('')}</div>`
       : null
+  if (kind === 'browser') {
+    const users = browsersOf(people)
+    return `<h2>${T.card.browser}</h2>${users.map(p => `<div class="item"><div class="who">${safe(p.name)}</div><div class="small">${browserText(p.browser, now)}</div></div>`).join('') || `<div class="work">${state.floor && !state.floor.alone ? T.card.noBrowser : T.card.browserUnknown}</div>`}<div class="item small">${T.card.browserHelp}</div>`
+  }
   if (kind === 'phase') {
     const p = phases.find(p => p.id === id)
     return p ? phaseCard(p, { state, people }, now) : null
@@ -485,6 +492,9 @@ export function renderList(scene) {
       }),
     ) +
       (state.floor?.tasks?.length ? part(T.list.tasks, [item('tasks:all', alarmText(state.floor.tasks, state.now))]) : '') +
+      (browsersOf(people).length
+        ? part(T.list.browser, [item('browser:all', browsersOf(people).map(p => p.name).join(', '))])
+        : '') +
       (state.limits?.length
         ? part(T.list.limits, [
             item(

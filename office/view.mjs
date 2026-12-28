@@ -17,6 +17,7 @@ import {
   halved,
   phaseBox,
   phoneAt,
+  screenOf,
   tableOf,
   zonesOf,
 } from './plan.mjs'
@@ -44,12 +45,17 @@ import {
   label,
   paintRoom,
   drawCopier,
+  drawBeam,
+  drawCloth,
+  drawProjector,
+  PLATE,
   tintOfFloor,
 } from './furniture.mjs'
 import { onForget, picture } from './canvas.mjs'
 import { fit, textWidth } from './font.mjs'
 import { FOOT, chipOf, glow, sprite } from './sprites.mjs'
 import { doneKey } from './events.mjs'
+import { browsersOf } from './scene.mjs'
 
 let room = null,
   roomKey = ''
@@ -218,6 +224,18 @@ function drawStill(s, resting) {
   const near = Math.min(...[...s.actors.values()].map(a => Math.hypot(a.x - DOOR.x, a.y - DOOR.y)))
   add(LIFT.y + LIFT.h + 0.1, [LIFT.x, LIFT.y - 6, 26, 38], g => drawLift(g, near < 14 ? 1 : near < 34 ? 0.6 : 0))
   add(COPIER.y + COPIER.h, [COPIER.x - 2, COPIER.y + 2, COPIER.w + 2, 19], g => drawCopier(g, s.copying))
+  // il browser interno: telo, luce e proiettore, ognuno alla sua profondità
+  const screen = screenOf(!plain),
+    { cloth, foot, cart, box: whole } = screen,
+    users = browsersOf(people)
+  add(foot, [cloth.x - 1, cloth.y - 4, cloth.w + 2, foot - cloth.y + 4], g =>
+    drawCloth(g, screen, s.cloth, users.map(p => s.looks.get(p.id).shirt)),
+  )
+  add(cart.y + cart.h, [cart.x + (cart.w - PLATE) / 2, cloth.y + cloth.h, PLATE, cart.y + cart.h + 2 - cloth.y - cloth.h], g => {
+    drawBeam(g, screen, s.cloth)
+    drawProjector(g, screen, s.cloth, users.length > 1 ? T.room.browsers(users.length) : users[0]?.short)
+  })
+  light('browser:all', whole.x - 2, whole.y - 1, whole.w + 4, whole.h + 2)
   if (state.limits?.length) {
     add(296, [LIMITS.x, LIMITS.y - 1, LIMITS.w, LIMITS.h + 2], g => drawLimits(g, LIMITS, state.limits, chipOf, date.getTime()))
     light('limits:all', LIMITS.x - 1, LIMITS.y - 1, LIMITS.w + 2, LIMITS.h + 2)
@@ -254,7 +272,18 @@ function drawStill(s, resting) {
     if (c.off)
       add(9001, [z.x + 2, WALL, z.width - 4, 114], g => {
         g.fillStyle = '#0b1211a0'
-        g.fillRect(z.x + 2, WALL, z.width - 4, 114)
+        // telo e proiettore stanno fra due zone: non si spengono con una delle due
+        g.save()
+        g.beginPath()
+        g.rect(z.x + 2, WALL, z.width - 4, 114)
+        g.clip()
+        g.beginPath()
+        g.rect(z.x + 2, WALL, z.width - 4, 114)
+        g.rect(cloth.x - 1, cloth.y - 4, cloth.w + 2, 5 + Math.round(cloth.h * s.cloth))
+        const wide = s.cloth < 1 ? cart.w : PLATE
+        g.rect(cart.x + (cart.w - wide) / 2, cart.y - 9, wide, cart.h + 11)
+        g.fill('evenodd')
+        g.restore()
       })
   }
   const boss = OFFICE.desk

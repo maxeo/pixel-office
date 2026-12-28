@@ -51,6 +51,14 @@ L'attesa finisce quando T3 toglie il lavoro dall'elenco o chiude il compito; al 
 
 **Chi si trasferisce.** Il registro non dice mai che un agente è passato a un'altra conversazione: un messaggio arrivato da lì non basta, e la pagina non indovina. Lo dice solo la voce `moved` di `settings.json`. Non si legge nessun campo nuovo: di ogni codice scritto lì si chiedono titolo, tipo di legame e conversazione di origine, per sapere se esiste e da dove arriva. Lo stato e le attese restano quelli di T3 Code.
 
+**Il browser interno.** Quando un agente usa il browser di T3 Code, nella sua stanza scende un telo. Il registro non dice se una scheda è aperta: dice solo quali strumenti si chiamano e quando. Quindi la pagina scrive «lo sta usando» e da quanto non lo tocca, mai «è aperto».
+
+- *Che cosa si legge*: delle ultime 40 righe di `turn_items`, e solo per chi ha un turno in corso, il turno (`run_id`), il genere, lo stato e l'ora; degli strumenti anche nome (`toolName`) e inizio (`startedAt`). Mai che cosa gli è stato chiesto o ha risposto: niente indirizzo, titolo, foto o contenuto. Al giro dopo si leggono solo le righe nuove.
+- *Che cosa lo accende*: gli strumenti il cui nome finisce con `preview_open`, `_navigate`, `_act`, `_evaluate`, `_wait_for`, `_snapshot`, `_resize`, `_dialog`, `_recording_start`, `_recording_stop` o `_set_appearance`, qualunque cosa ci sia davanti. Guardare soltanto (`preview_status`, `preview_list`) non conta, e nemmeno una chiamata andata male. `html_preview` e il Chrome vero non sono il browser interno.
+- *Quando si spegne*: con la chiusura (`preview_close`), alla fine del turno, o **60 secondi** dopo l'ultima chiamata. Fra due chiamate passano quasi sempre meno di 20 secondi: con un minuto il telo non va su e giù se in mezzo l'agente legge o scrive codice, e non resta giù a lungo per niente.
+
+Se chi lo usa ha cominciato prima delle righe lette, la scheda dice «da più di». Gli aiutanti interni di un fornitore, che non hanno turni loro, non si vedono al browser.
+
 **Piani nati da altri.** Un fork di T3 Code è una conversazione con `relationshipToParent` uguale a `fork`. Si leggono:
 
 - *da dove è nato*: `parentThreadId`, la conversazione d'origine; se è chiusa se ne chiedono titolo e legame, per scriverne il nome. Si risale fino alla prima (`rootThreadId`), che dà il colore ai piani della famiglia. Gli agenti di un fork nel registro hanno la radice della prima conversazione: la pagina li mette dove sta chi li ha chiamati;

@@ -24,7 +24,7 @@ const NO_PYTHON = (() => {
 const SECRET = 'TESTO-RISERVATO'
 
 /** Un registro finto: stesse tabelle, contenuto inventato. */
-function fakeDatabase(file, more, { transfersTable = true } = {}) {
+function fakeDatabase(file, more, { transfersTable = true, runColumn = true } = {}) {
   const threads = [],
     transfers = [],
     runs = [],
@@ -69,6 +69,21 @@ function fakeDatabase(file, more, { transfersTable = true } = {}) {
       ago(2),
       JSON.stringify({ toolName: tool, input: SECRET, output: SECRET }),
     ])
+  /** Una chiamata a uno strumento: [strumento, stato, cominciata e finita quanti secondi fa]. */
+  const calls = (thread, turn, ...list) =>
+    list.forEach(([tool, status, started, ended]) => {
+      const n = 100 + items.length
+      items.push([
+        `${thread}-c${n}`,
+        thread,
+        n,
+        'dynamic_tool',
+        status,
+        ago(ended ?? started),
+        JSON.stringify({ toolName: tool, startedAt: ago(started), input: { url: SECRET }, output: SECRET, title: SECRET }),
+        `${thread}-run${turn}`,
+      ])
+    })
   const message = (id, thread, run, when, payload) =>
     messages.push([id, thread, run, 'user', ago(when), ago(when), JSON.stringify({ text: SECRET, ...payload })])
   const agent = (id, parent, child, status, started = 100, updated = started) =>
@@ -169,7 +184,7 @@ function fakeDatabase(file, more, { transfersTable = true } = {}) {
       'claudeAgent',
       'claudeAgent',
     ])
-  more?.({ thread, run, agent, leaves, transfer })
+  more?.({ thread, run, agent, leaves, transfer, calls })
   const P = 'orchestration_v2_projection_'
   const script = `import json,sqlite3,sys
 d=json.load(sys.stdin); db=sqlite3.connect(sys.argv[1]); P='${P}'
@@ -181,7 +196,7 @@ CREATE TABLE {P}subagents(subagent_id TEXT PRIMARY KEY,thread_id,child_thread_id
 CREATE TABLE {P}provider_sessions(provider_session_id TEXT PRIMARY KEY,status);
 CREATE TABLE {P}provider_threads(provider_thread_id TEXT PRIMARY KEY,thread_id,provider_session_id,payload_json);
 CREATE TABLE {P}messages(message_id TEXT PRIMARY KEY,thread_id,run_id,role,created_at,updated_at,payload_json);
-CREATE TABLE {P}turn_items(turn_item_id TEXT PRIMARY KEY,thread_id,ordinal,type,status,updated_at,payload_json);
+CREATE TABLE {P}turn_items(turn_item_id TEXT PRIMARY KEY,thread_id,ordinal,type,status,updated_at,payload_json${runColumn ? ',run_id' : ''});
 CREATE TABLE {P}runtime_requests(runtime_request_id TEXT PRIMARY KEY,thread_id,kind,status,created_at,payload_json);
 ${
     transfersTable
@@ -200,7 +215,7 @@ db.commit(); db.close()`
       runs,
       subagents,
       messages,
-      turn_items: items,
+      turn_items: items.map(r => (runColumn ? [...r.slice(0, 7), r[7] ?? null] : r.slice(0, 7))),
       runtime_requests: requests,
       provider_sessions: sessions,
       provider_threads: background,
@@ -504,6 +519,121 @@ test('un fork: da dove è nato, la riunione in attesa e quella consegnata; una c
   assert.deepEqual([old.fork.from, old.fork.merged, old.fork.merging], ['origine', null, null])
 })
 
+test('browser interno: chi lo usa, la tenuta fra due chiamate, la chiusura e la fine del turno', { skip: NO_PYTHON }, async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-'))
+  const readers = []
+  t.after(async () => {
+    for (const r of readers) {
+      const gone = new Promise(done => r.child?.once('exit', done) ?? done())
+      r.stop()
+      await gone
+    }
+    fs.rmSync(folder, { recursive: true, force: true })
+  })
+  const T3 = 'mcp__t3-code__',
+    open = `${T3}preview_open`,
+    act = `${T3}preview_act`,
+    snap = `${T3}preview_snapshot`
+  const now = Date.now(),
+    late = (now - NOW) / 1000 // `ago` conta da quando è partito il file
+  const from = s => s - late
+  /** Caso → turno, stato del turno e chiamate; quello che si aspetta sta sotto. */
+  const cases = {
+    'una chiamata in corso': ['running', [open, 'running', from(3)]],
+    'fra due chiamate': ['running', [open, 'completed', from(90), from(88)], [act, 'completed', from(50), from(47)], ['Read', 'completed', from(30), from(29)]],
+    'una pausa lunga ricomincia': ['running', [open, 'completed', from(300), from(298)], [act, 'completed', from(20), from(18)]],
+    'passato più di un minuto': ['running', [open, 'completed', from(90), from(85)]],
+    chiuso: ['running', [open, 'completed', from(30), from(28)], [`${T3}t3_preview_close`, 'completed', from(5), from(4)]],
+    'riaperto dopo la chiusura': ['running', [open, 'completed', from(30), from(28)], [`${T3}t3_preview_close`, 'completed', from(20), from(19)], [open, 'completed', from(9), from(8)]],
+    'turno finito': ['completed', [open, 'completed', from(8), from(5)]],
+    'del turno prima': ['running', [open, 'completed', from(8), from(5), 0]],
+    'solo sguardi': ['running', [`${T3}preview_status`, 'completed', from(5), from(4)], [`${T3}t3_preview_list`, 'completed', from(3), from(2)]],
+    'altri strumenti': ['running', [`${T3}html_preview`, 'completed', from(9), from(8)], [`${T3}html_render`, 'completed', from(7), from(6)], ['mcp__claude-in-chrome__navigate', 'completed', from(5), from(4)], ['mcp__claude-in-chrome__computer', 'running', from(3)]],
+    'andata male': ['running', [open, 'failed', from(5), from(4)]],
+    'un altro prefisso': ['running', ['t3-code.preview_navigate', 'completed', from(5), from(4)]],
+    'tante righe': ['running', ...Array.from({ length: 60 }, (_, i) => [snap, 'completed', from(130 - i * 2), from(129 - i * 2)])],
+  }
+  const build = (file, options) =>
+    fakeDatabase(
+      file,
+      ({ thread, run, agent, calls }) =>
+        Object.entries(cases).forEach(([name, [state, ...list]], i) => {
+          const id = `t:b${i}`
+          thread(id, name, 1000 - i, { parent: 'casa', root: 'casa' })
+          agent(`b${i}`, 'casa', id, state)
+          run(id, 1, state, from(400), state === 'completed' ? from(2) : undefined)
+          for (const [tool, status, started, ended, turn = 1] of list) calls(id, turn, [tool, status, started, ended])
+        }),
+      options,
+    )
+  const look = async (file, times = 1) => {
+    const r = new Registry(PYTHON, path.join(HERE, 'registry.py'), file)
+    readers.push(r)
+    let raw
+    // il primo giro può essere lento su un computer occupato: si riprova, come fa la pagina
+    for (let i = 0, good = 0; i < 12 && good < times; i++) (raw = await r.read()).threads && good++
+    assert.ok(raw.threads, JSON.stringify(raw))
+    assert.ok(!JSON.stringify(raw).includes(SECRET))
+    const { floors } = buildFloors(raw, { settings: { main: 'casa' }, now: Date.now() })
+    assert.ok(!JSON.stringify(floors).includes(SECRET))
+    return Object.fromEntries(floors.flatMap(f => f.people).map(p => [p.title, p]))
+  }
+  const file = path.join(folder, 'browser.sqlite').replaceAll('\\', '/')
+  build(file)
+  // letto una volta o tre, il risultato è lo stesso: le righe già viste non si contano due volte
+  for (const times of [1, 3]) {
+    const people = await look(file, times),
+      near = (name, field, seconds) => {
+        const got = (Date.now() - people[name].browser[field]) / 1000
+        assert.ok(Math.abs(got - seconds) < 6, `${name} ${field}: ${got}`)
+      }
+    for (const name of ['passato più di un minuto', 'chiuso', 'turno finito', 'del turno prima', 'solo sguardi', 'altri strumenti', 'andata male'])
+      assert.equal(people[name]?.browser ?? null, null, name)
+    assert.deepEqual(Object.keys(people['una chiamata in corso'].browser).sort(), ['last', 'more', 'open', 'since'])
+    assert.equal(people['una chiamata in corso'].browser.open, true)
+    assert.equal(people['una chiamata in corso'].operation, 'browser')
+    near('una chiamata in corso', 'since', 3)
+    assert.equal(people['fra due chiamate'].browser.open, false)
+    near('fra due chiamate', 'since', 90)
+    near('fra due chiamate', 'last', 47)
+    near('una pausa lunga ricomincia', 'since', 20)
+    near('riaperto dopo la chiusura', 'since', 9)
+    near('un altro prefisso', 'since', 5)
+    // più in là delle ultime righe non si guarda: lo si dice
+    assert.equal(people['tante righe'].browser.more, true)
+    assert.equal(people['fra due chiamate'].browser.more, false)
+  }
+  // uno schema senza la colonna del turno: niente proiettore, ma il resto c'è
+  const old = path.join(folder, 'vecchio.sqlite').replaceAll('\\', '/')
+  build(old, { runColumn: false })
+  const people = await look(old)
+  assert.equal(people['una chiamata in corso'].browser, null)
+  assert.equal(people['una chiamata in corso'].status, 'works')
+})
+
+test('la chiamata al browser che finisce fra due giri, e la chiusura che arriva dopo', { skip: NO_PYTHON }, () => {
+  const script = `import json,sys
+sys.path.insert(0,sys.argv[1]); sys.dont_write_bytecode=True
+from registry import browse
+iso=lambda s:'2026-01-01T00:%02d:%02d.000Z'%(s//60,s%60)
+from registry import moment
+zero=moment(iso(0))
+row=lambda n,name,status,start,end:{'ordinal':n,'run':'r','status':status,'updated':iso(end),'tool':1,'name':name,'started':iso(start)}
+was,out=browse(None,[row(1,'x_preview_open','completed',0,2),row(2,'x_preview_wait_for','running',10,10)],'r',zero+90)
+a=[was['after'],out['open'],out['since']==zero*1000]
+was,out=browse(was,[row(2,'x_preview_wait_for','completed',10,100)],'r',zero+120)
+a+=[was['after'],out['open'],out['last']==(zero+100)*1000,out['since']==zero*1000]
+kept,out=browse(was,[],'r',zero+161)
+a+=[out]
+kept,out=browse(was,[row(3,'x_preview_close','completed',121,122)],'r',zero+123)
+a+=[out]
+kept,out=browse(was,[],'r2',zero+123)
+a+=[out]
+print(json.dumps(a))`
+  const got = JSON.parse(execFileSync(PYTHON, ['-B', '-c', script, HERE], { encoding: 'utf8', env: { ...process.env, PYTHONUTF8: '1' } }))
+  assert.deepEqual(got, [1, true, true, 2, false, true, true, null, null, null])
+})
+
 test('registro con uno schema diverso o assente: un errore, non un blocco', { skip: NO_PYTHON }, async t => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-')),
     file = path.join(folder, 'altro.sqlite').replaceAll('\\', '/')
@@ -673,11 +803,14 @@ test('titoli, codici e operazioni', () => {
       { type: 'command_execution' },
       { type: 'dynamic_tool', tool: 'Read' },
       { type: 'dynamic_tool', tool: 'mcp__t3-code__t3_background_wait' },
+      { type: 'dynamic_tool', tool: 'mcp__t3-code__preview_act' },
+      { type: 'dynamic_tool', tool: 'mcp__t3-code__preview_status' },
+      { type: 'dynamic_tool', tool: 'mcp__t3-code__html_preview' },
       { type: 'dynamic_tool', tool: 'mcp__altro__cosa' },
       { type: 'reasoning' },
       null,
     ].map(operationOf),
-    ['command', 'read', 'wait', 'tool', 'think', 'think'],
+    ['command', 'read', 'wait', 'browser', 'tool', 'tool', 'tool', 'think', 'think'],
   )
 })
 

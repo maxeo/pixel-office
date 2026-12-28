@@ -40,6 +40,7 @@ import {
   nearOf,
   phaseBox,
   phoneAt,
+  screenOf,
   spotOf,
   usePlan,
   visitorOf,
@@ -47,7 +48,7 @@ import {
   zonesOf,
 } from './plan.mjs'
 import { TONE, factOf, joke, operationText, remarksOf } from './phrases.mjs'
-import { floorView, lastTouchOf, latestFloor, openProblems, peopleOf, phaseOf, placeBodies, tablesOf } from './scene.mjs'
+import { browsersOf, floorView, lastTouchOf, latestFloor, openProblems, peopleOf, phaseOf, placeBodies, tablesOf } from './scene.mjs'
 import { BOSS_LOOK, COURIER_LOOK, LEAD, looksOf } from './sprites.mjs'
 import { drawRide } from './furniture.mjs'
 import { forget, picture } from './canvas.mjs'
@@ -162,6 +163,8 @@ function apply(next, moves = new Map()) {
       calm.matches ? hello() : a.act([{ go: spot }, { pose: 'wave', ms: 1800, dir: 'down', run: hello }])
     }
   }
+  // aprendo la pagina il telo è già com'è; poi scende e risale
+  if (first) cloth = browsersOf(people).length ? 1 : 0
   phases = phasesNow()
   for (const e of events) direct(e)
   for (const o of operations) operate(o)
@@ -242,6 +245,14 @@ function merged(e) {
       // intanto si può essere andati a guardare altrove
       watched(e.to.id) ? scenes.add({ ...e, type: 'merge' }) : rideTower({ from: e.to, to: e.from, hold: 'stand' })
     })
+}
+
+// ---- il proiettore del browser interno
+
+let cloth = 0 // quanto è giù il telo, da 0 a 1
+function moveCloth(dt) {
+  const to = browsersOf(people).length ? 1 : 0
+  cloth = calm.matches ? to : cloth < to ? Math.min(to, cloth + dt / 1.2) : Math.max(to, cloth - dt / 1.2)
 }
 
 // ---- segni di quello che succede: cartellini che salgono e fasi delle build
@@ -706,6 +717,7 @@ function frame() {
       }
     }
     if (calm.matches && boss() && t > bossLeaves) actors.delete('boss')
+    if (!broken) moveCloth(dt)
     draw(t)
     if (ride) riding(t)
     if (broken) {
@@ -731,6 +743,7 @@ function draw(t) {
     bodies,
     ringing: ringUntil > t ? ringTask : null,
     people: [...people, BOSS, COURIER, ...visitors.values()],
+    cloth,
     copying: copying === null ? null : Math.min(1, (t - copying) / 3.2),
     looks,
     tables,
@@ -884,6 +897,8 @@ const headsOnPage = () => {
   return [
     ...[...actors.values()].map(a => boxToPage(layout, { x: a.x - 7, y: a.y - 27, w: 14, h: 14 })),
     ...(ringUntil > seconds() ? [agenda, agenda, agenda] : []),
+    // anche il telo, quando è giù: si deve vedere chi lo sta usando
+    ...(cloth ? [boxToPage(layout, screenOf(plan).cloth)] : []),
   ]
 }
 const toPage = p => pageOf(layout, p)
@@ -977,6 +992,7 @@ function targets() {
     ...state.pulls.slice(0, PULL_CARDS.length).map((p, i) => ({ id: `pull:${p.number}`, box: PULL_CARDS[i] })),
     ...phases.map(p => ({ id: p.id, box: phaseBox(p.desk) })),
     ...(state.pulls.length > PULL_CARDS.length ? [{ id: 'pulls:all', box: PULL_BOARD }] : []),
+    { id: 'browser:all', box: screenOf(plan).box },
     ...(state.limits?.length ? [{ id: 'limits:all', box: LIMITS }] : []),
     ...(state.floor?.tasks?.length ? [{ id: 'tasks:all', box: AGENDA }] : []),
     ...zonesOf(plan)

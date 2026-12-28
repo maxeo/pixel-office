@@ -29,6 +29,10 @@ const TOOLS = [
   [/^(Grep|Glob|WebSearch|WebFetch|ToolSearch)$|search/i, 'search'],
   [/^(Bash|PowerShell)$/i, 'command'],
   [/^(Agent|Task)$|delegate_task|t3_thread_(send|wait)/i, 'agent'],
+  [
+    /(^|[^a-z])preview_(open|navigate|act|evaluate|wait_for|snapshot|resize|dialog|recording_start|recording_stop|set_appearance|close)$/i,
+    'browser',
+  ],
   [/background_wait|task_status|Monitor/i, 'wait'],
 ]
 const TYPES = {
@@ -40,7 +44,7 @@ const TYPES = {
   reasoning: 'think',
   assistant_message: 'think',
 }
-/** Il genere dell'operazione in corso: command, write, read, search, think, agent, wait o tool. */
+/** Il genere dell'operazione in corso: command, write, read, search, browser, think, agent, wait o tool. */
 export const operationOf = item =>
   !item
     ? 'think'
@@ -66,6 +70,11 @@ function statusOf(t, busyKids, owed, now) {
   // un aiutante interno del fornitore non ha turni suoi: conta lo stato con cui è stato chiamato
   if (!t.run && t.agent?.status === 'running') return 'works'
   return OPEN.includes(t.agent?.status) ? 'waits' : 'done'
+}
+/** L'operazione di chi lavora: fra una chiamata e l'altra al browser interno ragiona, ma lo sta ancora usando. */
+const workingOn = t => {
+  const operation = operationOf(t.item)
+  return operation === 'think' && t.browser ? 'browser' : operation
 }
 const BUSY = ['works', 'waits', 'agents', 'asks', 'queued']
 /** Che cosa aspetta chi è in attesa, e da quando: lavori in background contati per genere, e agenti; null se non si sa. */
@@ -312,7 +321,9 @@ export function buildFloors(rows, { settings = {}, team = [], branches = new Map
       ...(t.from && { from: { id: t.from.id, name: floorName(t.from.id, t.from.title) } }),
       copies,
       status: s,
-      operation: live ? operationOf(t.item) : null,
+      operation: live ? workingOn(t) : null,
+      // il browser interno di T3 Code: da quando e l'ultima volta, mai che pagina è
+      browser: (t.live && t.browser) || null,
       waiting,
       since: waiting?.since ?? time(t.asks?.created ?? t.live?.requested ?? t.run?.completed),
       last: lastOf(t),

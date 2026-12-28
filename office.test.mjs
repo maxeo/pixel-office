@@ -2,6 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildTeam, changedPaths, lastCommit } from './team.mjs'
 import {
+  COPIER,
+  COUNTER,
+  DONE_BOARD,
+  LIMITS,
+  PLANTS,
+  SHELVES,
+  SOFA,
+  screenOf,
+  zonesOf,
   AT_COFFEE,
   AT_REGIA,
   COLS,
@@ -26,7 +35,7 @@ import {
   visitorOf,
 } from './office/plan.mjs'
 import { findPath } from './office/path.mjs'
-import { floorView, latestFloor, openProblems, peopleOf, placeBodies } from './office/scene.mjs'
+import { browsersOf, floorView, latestFloor, openProblems, peopleOf, placeBodies } from './office/scene.mjs'
 import { CUT, blocksOf, boxToPage, nearest, toPage, toRoom } from './office/blocks.mjs'
 import { compareStates, forksBetween, mergesBetween, movesBetween, operationsBetween, talkNews } from './office/events.mjs'
 import { BossScenes, variantOf } from './office/boss.mjs'
@@ -41,7 +50,8 @@ import { cardOf, forkLines, phaseLabel, renderChart, renderList } from './office
 import { renderTower } from './office/tower.mjs'
 import { looksOf } from './office/sprites.mjs'
 import * as cards from './cards.mjs'
-import { tintOf, tintOfFloor } from './office/furniture.mjs'
+import { textWidth } from './office/font.mjs'
+import { PLATE, tintOf, tintOfFloor } from './office/furniture.mjs'
 import { placeBubbles } from './office/bubbles.mjs'
 import { DEMO_LENGTH, demoState } from './office/demo.mjs'
 
@@ -1114,6 +1124,7 @@ test('uno sfondo perso dal browser non lascia mai la scia, e tornando si rifà t
           state,
           version: 1,
           party: 0,
+          cloth: 1,
           time,
         })
     made.length = 0
@@ -1482,4 +1493,65 @@ test('sul telefono il fumetto sta nella parte di stanza che si vede; chi è fuor
     [near, far] = placeBubbles([{ x: 180, y: 340, w: 150, h: 60 }, { x: 180, y: 120, w: 150, h: 60 }], whole, [], seen)
   assert.ok(near.y >= seen.y && near.y + 60 <= seen.y + seen.h)
   assert.ok(far.y + 60 <= 120)
+})
+
+test('proiettore: chi usa il browser interno, in ordine e a parole; nelle due lingue', () => {
+  const see = (t, id) => {
+    const state = translate(floorView(demoState(t, NOW), id)),
+      people = peopleOf(state),
+      scene = { state, people, bodies: placeBodies(state, people), problems: new Map() }
+    return { ...scene, users: browsersOf(people).map(p => p.id), card: x => cardOf(x, scene, state.now) }
+  }
+  try {
+    for (const [language, since, last, nobody] of [
+      ['it', 'Lo sta usando da 20 s', 'ultima volta 1 s fa', 'non lo usa nessuno'],
+      ['en', 'Using it for 20 s', 'last time 1 s ago', 'Nobody is using it'],
+    ]) {
+      setLanguage(language)
+      const both = see(25, 'demo-casa')
+      assert.deepEqual(both.users, ['regia', 'foto'])
+      const card = both.card('browser:all')
+      for (const p of both.people.filter(p => p.browser)) assert.ok(card.includes(p.name), p.name)
+      assert.ok(card.includes(since) && !card.includes(last), card)
+      assert.ok(both.card('person:regia').includes(since))
+      assert.ok(!both.card('person:archivio').includes(since))
+      // fra due chiamate si dice anche da quanto non lo tocca
+      assert.ok(see(29, 'demo-casa').card('browser:all').includes(last))
+      const none = see(100, 'demo-casa')
+      assert.deepEqual(none.users, [])
+      assert.ok(none.card('browser:all').includes(nobody))
+      assert.deepEqual(see(12, 'demo-cuffie').users, ['disegno'])
+      // «da più di»: l'inizio è più in là di quello che si è letto
+      const state = { ...both.state, floor: null },
+        people = [{ ...both.people[0], browser: { since: state.now - 65000, last: state.now, open: true, more: true } }]
+      assert.ok(cardOf('browser:all', { state, people, bodies: [], problems: new Map() }, state.now).includes(language === 'it' ? 'da più di 1 min' : 'for more than 1 min'))
+      assert.ok(textWidth(T.room.browsers(12)) <= PLATE - 8)
+    }
+  } finally {
+    setLanguage('it')
+  }
+})
+
+test('proiettore: sta da solo, da una parte sola del taglio, e chi usa il browser tiene il telecomando', () => {
+  const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  for (const main of [true, false])
+    for (const split of [false, true]) {
+      usePlan(main, split)
+      const { box } = screenOf(main)
+      assert.ok(box.x + box.w < CUT || box.x >= CUT)
+      const things = [
+        LIMITS,
+        COPIER,
+        COUNTER,
+        SOFA,
+        ...PLANTS.map(p => ({ x: p.x - 4, y: p.y - 18, w: 16, h: 26 })),
+        ...Object.values(SEATS).flat(),
+        ...zonesOf(main).flatMap(z => [z.cabinet, ...z.desks, ...(z.bench ? [z.bench] : [])]),
+        ...(main ? [DONE_BOARD] : SHELVES.map(s => ({ ...s, y: s.y - 26, h: 42 }))),
+      ]
+      for (const o of things) assert.ok(!meets(box, o), `${main} ${split}: ${JSON.stringify(o)}`)
+    }
+  usePlan(true)
+  const a = new Actor('x', { x: 160, y: 207, dir: 'down' })
+  assert.equal(a.look('work', true, 'browser').pose, 'remote')
 })

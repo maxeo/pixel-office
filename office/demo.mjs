@@ -77,7 +77,15 @@ const RING = 14,
   TWIN = 214,
   GRANDCHILD = 230,
   MERGING = 238,
-  MERGED = 246
+  MERGED = 246,
+  /** Chi usa il browser interno, e quando: due insieme, poi uno solo più avanti; [chi, da, a]. */
+  BROWSING = [
+    ['regia', 5, 34],
+    ['foto', 20, 44],
+    ['disegno', 8, 70],
+    ['schermate', 152, 176],
+    ['disegno', 200, 240],
+  ]
 const task = (id, schedule, more) => ({
   id,
   title: T.demo.example(T.demo.tasks[id]),
@@ -112,6 +120,11 @@ function demoTower(t, base) {
     const last = talk.findLast(e => (e.type === 'message' && e.to === id) || (e.type === 'reply' && e.from === id))
     return last?.type === 'message' ? last.at : null
   }
+  /** Una chiamata di pochi secondi, poi una pausa: il telo resta giù. */
+  const browserOf = id => {
+    const turn = BROWSING.find(([who, from, to]) => who === id && on(from, to))
+    return turn ? { since: base + turn[1] * 1000, last: now - (Math.floor(t) % 8 < 4 ? 0 : (Math.floor(t) % 4) * 1000), open: Math.floor(t) % 8 < 4, more: false } : null
+  }
   const person = (p, status, more) => ({
     what: '',
     copies: [],
@@ -127,8 +140,10 @@ function demoTower(t, base) {
     model: T.demo.model,
     effort: 'medium',
     pulls: [],
+    browser: browserOf(p.id),
     ...p,
     ...more,
+    ...(status === 'works' && browserOf(p.id) && { operation: 'browser' }),
   })
   // chi guida non ha un nome suo: il titolo glielo dà la pagina, dal codice del piano
   const lead = (short, status, more) => person({ id: `capo-${short}`, name: '', short: '' }, status, more)

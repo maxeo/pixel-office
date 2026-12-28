@@ -32,6 +32,16 @@ export const PULL_BOARD = { x: 492, y: 10, w: 70, h: 36 }
 export const AGENDA = { x: 564, y: 1, w: 75, h: 46 }
 /** La fotocopiatrice, contro la parete di chi guida il piano. */
 export const COPIER = { x: 600, y: 48, w: 32, h: 16 }
+/**
+ * Il telo e il proiettore del browser interno: coi computer stanno nel passaggio fra le prime due zone, sugli altri piani sul
+ * tappeto in basso a destra. `cloth` è il telo aperto, `cart` il carrello del proiettore, `box` tutto insieme.
+ */
+const SCREENS = {
+  main: { cloth: { x: 168, y: 108, w: 40, h: 26 }, foot: 138, cart: { x: 176, y: 158, w: 24, h: 14 } },
+  plain: { cloth: { x: 500, y: 164, w: 56, h: 36 }, foot: 208, cart: { x: 516, y: 224, w: 24, h: 14 } },
+}
+for (const s of Object.values(SCREENS)) s.box = { x: s.cloth.x, y: s.cloth.y - 4, w: s.cloth.w, h: s.cart.y + s.cart.h - s.cloth.y + 4 }
+export const screenOf = main => SCREENS[main ? 'main' : 'plain']
 export const DONE_BOARD = { x: 500, y: 160, w: 128, h: 32 }
 export const DOOR = at(4, 35, 'down')
 
@@ -81,6 +91,8 @@ const obstacles = main => [
   { x: 560, y: 144, w: 80, h: 8 },
   OFFICE.desk,
   COPIER,
+  { ...screenOf(main).cloth, y: (screenOf(main).foot >> 3) * TILE - TILE, h: TILE },
+  screenOf(main).cart,
   ...(main ? [{ x: DONE_BOARD.x, y: 184, w: DONE_BOARD.w, h: 8 }] : []),
   ...Object.values(SEATS).flat(),
   COUNTER,

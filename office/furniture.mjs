@@ -607,6 +607,7 @@ export const OPERATION_ICONS = {
   write: ['......##.', '.....###.', '....###..', '...###...', '..###....', '.###.....', '.#.......'],
   read: ['.........', '###...###', '#..#.#..#', '#...#...#', '#...#...#', '###.#.###', '...###...'],
   search: ['..###....', '.#...#...', '.#...#...', '.#...#...', '..####...', '.....##..', '......##.'],
+  browser: ['#########', '#.#.#...#', '#########', '#.......#', '#.......#', '#.......#', '#########'],
   think: ['..####...', '.######..', '########.', '.######..', '.........', '..##.....', '.#.......'],
   agent: ['.##...##.', '.##...##.', '.........', '####.####', '####.####', '####.####', '.........'],
   tool: ['.#.#.#...', '.#####...', '##...##..', '.#...#...', '##...##..', '.#####...', '.#.#.#...'],
@@ -670,6 +671,91 @@ export function drawPhases(ctx, d, color, { phase }) {
   })
 }
 
+/** Telo e fascio insieme: il telo scende, poi si accende la luce. */
+const LIT = 0.85
+/** Quanto può essere larga la targa del proiettore. */
+export const PLATE = 60
+/**
+ * Il telo del browser interno, `down` da 0 (avvolto) a 1. La pagina è finta e sempre la stessa: di quella vera non si sa
+ * niente. In alto una linguetta per ognuno che lo usa, col colore della sua maglia.
+ */
+export function drawCloth(ctx, { cloth, foot }, down, shirts) {
+  const { x, y, w, h } = cloth,
+    open = Math.round(h * down)
+  box(ctx, x + 2, foot - 2, w - 4, 2, '#0b121155')
+  for (const px of [x, x + w - 2]) {
+    box(ctx, px, y - 1, 2, foot - y, C.metalDark)
+    box(ctx, px - (px === x ? 0 : 2), foot - 2, 4, 2, C.ink)
+  }
+  if (open > 1) {
+    box(ctx, x + 1, y, w - 2, open, C.ink)
+    box(ctx, x + 2, y, w - 4, open - 1, down < LIT ? '#aebbb8' : '#e9f3f0')
+  }
+  if (down >= LIT) {
+    const left = x + 4,
+      wide = w - 8,
+      top = y + 2
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(x + 2, y, w - 4, open - 1)
+    ctx.clip()
+    box(ctx, left, top, wide, 5, '#56706b')
+    shirts.slice(0, 4).forEach((c, i) => {
+      box(ctx, left + 1 + i * 8, top + 1, 7, 4, '#e9f3f0')
+      box(ctx, left + 2 + i * 8, top + 2, 5, 2, c)
+    })
+    box(ctx, left, top + 5, wide, 4, '#c3d0cc')
+    box(ctx, left + 7, top + 6, wide - 9, 2, '#f8fcfb')
+    box(ctx, left + 1, top + 6, 2, 2, '#7d918d')
+    box(ctx, left + 4, top + 6, 2, 2, '#7d918d')
+    // un'immagine, un titolo, qualche riga e un pulsante
+    const half = wide >> 1
+    box(ctx, left, top + 11, half - 2, h - 17, '#9cc9dc')
+    box(ctx, left, top + 11 + ((h - 17) >> 1), half - 2, h - 17 - ((h - 17) >> 1), '#7fb487')
+    box(ctx, left + half, top + 11, half - 3, 2, '#3c4d4a')
+    for (let i = 0; i < (h > 30 ? 4 : 2); i++) box(ctx, left + half, top + 15 + i * 3, half - (i % 2 ? 5 : 1), 1, '#8fa39f')
+    box(ctx, left + half, y + h - 7, 9, 3, C.run)
+    ctx.restore()
+  }
+  // il rullo, che c'è sempre, e l'asta in fondo al telo
+  frame(ctx, x - 1, y - 4, w + 2, 5, C.metal)
+  box(ctx, x, y - 3, w, 1, C.metalLight)
+  if (open > 1) box(ctx, x + 1, y + open - 1, w - 2, 1, C.metalDark)
+  else box(ctx, x + (w >> 1) - 1, y + 1, 2, 2, C.metalDark)
+}
+/** La luce dal proiettore al telo: ferma e tenue, così sotto si vede tutto. */
+export function drawBeam(ctx, { cloth, cart }, down) {
+  if (down < LIT) return
+  const from = cloth.y + cloth.h,
+    to = cart.y - 7,
+    middle = cart.x + cart.w / 2
+  for (const [color, more] of [
+    ['rgba(255,244,205,0.10)', 0],
+    ['rgba(255,244,205,0.10)', 5],
+  ])
+    for (let y = from; y < to; y++) {
+      const half = Math.round(3 + ((cloth.w / 2 - 5) * (to - y)) / (to - from)) - more
+      if (half > 0) box(ctx, middle - half, y, half * 2, 1, color)
+    }
+}
+/** Il proiettore sul suo carrello; col telo giù porta il nome di chi usa il browser. */
+export function drawProjector(ctx, { cart }, down, name) {
+  const { x, y, w, h } = cart,
+    lit = down >= LIT
+  box(ctx, x, y + h - 1, w, 2, '#0b121155')
+  frame(ctx, x, y - 1, w, 4, C.woodLight)
+  for (const px of [x + 2, x + w - 4]) box(ctx, px, y + 3, 2, h - 3, C.woodDeep)
+  frame(ctx, x + 4, y - 8, w - 8, 8, '#d5dedb')
+  box(ctx, x + 5, y - 3, w - 10, 1, '#93a8a3')
+  frame(ctx, x + (w >> 1) - 3, y - 9, 6, 4, lit ? '#fff4cd' : C.metalDark)
+  box(ctx, x + w - 7, y - 5, 1, 1, lit ? C.ok : C.metalDark)
+  if (!lit || !name) return
+  const text = fit(name, PLATE - 8),
+    wide = textWidth(text) + 8,
+    left = x + ((w - wide) >> 1)
+  frame(ctx, left, y + 2, wide, 12, '#15201e', C.run)
+  label(ctx, text, left + 4, y + 4, C.text)
+}
 export function drawDeskScreen(ctx, d, color, on, big) {
   screenBack(ctx, d.x + 2, d.y - 15, color, on)
   if (big) screenBack(ctx, d.x + d.w - 14, d.y - 15, color, on)

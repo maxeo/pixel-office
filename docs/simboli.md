@@ -24,6 +24,7 @@ La stanza è divisa in due metà, una sotto l'altra, e più in basso c'è l'elen
 | Cartellino di due lettere sulla scrivania | l'abbonamento che sta usando, col colore scelto in T3 |
 | Mano alzata e campanella gialla | aspetta una tua risposta |
 | «!» rosso | un errore ancora aperto |
+| Telecomando in mano | sta usando il browser interno di T3 Code |
 | Percentuale sopra la testa | avanzamento della build; «…» se non si sa |
 | Foglietto che vola | un messaggio fra due agenti |
 | Omino coi capelli grigi che esce dalla fotocopiatrice | dalla conversazione è nato un fork: il secondo direttore va ad aprire il piano nuovo, di cui porta il nome |
@@ -38,6 +39,7 @@ L'icona accanto alla testa dice che cosa sta facendo:
 | matita | scrive un file |
 | libro aperto | legge |
 | lente | cerca |
+| finestra con le linguette | usa il browser interno |
 | nuvoletta | ragiona |
 | due omini | parla con un altro agente |
 | ingranaggio | usa un altro strumento |
@@ -53,6 +55,14 @@ Le frasi in corsivo nei fumetti sono battute. Quelle in grassetto sono dati veri
 Gli agenti lavorano su questo computer, quindi la sua zona c'è su ogni piano. L'armadio fa vedere il carico **di tutto il computer**, non solo di quel piano. Se in quel momento ci gira una build di un altro piano, la scheda lo dice, ma la build si vede solo sul suo.
 
 Gli altri computer, le scrivanie delle build, la coda e gli emulatori stanno solo sul piano scelto con `main`. Sugli altri piani le scrivanie sono degli agenti: davanti i principali, dietro gli aiutanti, e chi non ci sta nelle file appena sotto.
+
+## Il proiettore
+
+![Il telo giù: due agenti usano il browser interno](images/proiettore.png)
+
+Quando un agente del piano usa il browser interno di T3 Code, il telo scende e il proiettore si accende. Sulla targa c'è il suo nome; se sono in più di uno c'è quanti sono, e il clic li elenca. Ogni linguetta in alto sul telo è uno di loro, col colore della sua maglia. La pagina è finta e sempre uguale: quella vera non si legge.
+
+Il telo risale quando il browser si chiude, quando finisce il turno, o un minuto dopo l'ultima volta. Telo su vuol dire che non lo sta usando nessuno, non che la scheda sia chiusa: questo non si sa. Il Chrome vero non conta.
 
 ## Le build
 

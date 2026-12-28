@@ -22,7 +22,7 @@ const REST = {
   work: 'type',
 }
 /** Come si lavora, secondo il tipo di operazione. */
-const DOING = { read: 'board', think: 'think', agent: 'phone', wait: 'stand' }
+const DOING = { read: 'board', think: 'think', agent: 'phone', browser: 'remote', wait: 'stand' }
 const RATE = { type: 5, tap: 3, drink: 0.5, cheer: 5, angry: 6, notes: 4, wave: 5, nod: 4 }
 
 export class Actor {
@@ -178,7 +178,7 @@ export class Actor {
     let pose = this.step?.pose ?? (this.settled ? (work === 'work' && DOING[operation]) || REST[work] : 'stand')
     if (pose === 'raise') return { pose: 'wave', dir: 'down', frame: still ? 0 : Math.floor(this.clock * 1.6) % 2 }
     if (pose === 'type' && this.dir !== 'down') pose = 'stand'
-    if (this.talking && !this.walking && ['stand', 'type', 'tap', 'drink', 'board'].includes(pose)) {
+    if (this.talking && !this.walking && ['stand', 'type', 'tap', 'drink', 'board', 'remote'].includes(pose)) {
       const beat = still ? 0 : Math.floor(this.clock * 6)
       return { pose: 'talk', dir: this.step?.face ?? 'down', frame: (beat >> 2) % 2, talk: beat % 3 > 0 }
     }
