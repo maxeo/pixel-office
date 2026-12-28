@@ -1,6 +1,7 @@
 // Pavimento, pareti e mobili, disegnati a rettangoli di pixel con una tavolozza sola.
 import {
   phaseBox,
+  COPIER,
   COUNTER,
   DONE_BOARD,
   HEIGHT,
@@ -127,6 +128,15 @@ function windowAt(ctx, x, y, w, h, hour) {
   box(ctx, x - 1, y + h - 1, w + 2, 1, C.metalDark)
 }
 
+/** Lo stesso colore, più chiaro: il piano nato da un altro. */
+const lighter = c =>
+  '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.78 + 255 * 0.22).toString(16).padStart(2, '0')).join('')
+/** I colori di un piano: i suoi, o quelli del piano da cui è nato, schiariti. */
+export function tintOfFloor(floor) {
+  if (!floor.fork) return tintOf(floor.id)
+  const { floor: ground, wall, rug } = tintOf(floor.fork.from)
+  return { floor: ground, wall: wall.map(lighter), rug: rug.map(lighter) }
+}
 /** Pavimento, parete e tappeto degli altri piani: ognuno ha i suoi, scelti dal suo codice. */
 const TINTS = [
   { floor: ['#2f3a4a', '#334052'], wall: ['#46586e', '#566b84', '#35455a'], rug: ['#7a5a34', '#8f6c42'] },
@@ -529,6 +539,30 @@ export function drawLift(ctx, open) {
     [15, '#3c4d4a'],
   ])
     for (let k = 0; k < 3; k++) box(ctx, x + i + k - 1, y - 2 + (i === 8 ? 2 - k : k), 1, 1, c)
+}
+/** La fotocopiatrice; `p` da 0 a 1 mentre lavora: la luce passa una volta sola, da sinistra a destra. */
+export function drawCopier(ctx, p) {
+  const { x, w } = COPIER,
+    y = COPIER.y + 3 // un poco staccata dalla parete
+  box(ctx, x + 1, y + 16, w - 2, 2, '#0b121155')
+  // corpo coi due cassetti
+  frame(ctx, x, y + 4, w, 13, '#c9d3d0')
+  box(ctx, x + 1, y + 5, w - 2, 1, '#e8eeec')
+  box(ctx, x + 3, y + 9, w - 12, 1, '#8fa09b')
+  box(ctx, x + 3, y + 13, w - 12, 1, '#8fa09b')
+  // pannello coi tasti
+  box(ctx, x + w - 7, y + 7, 5, 4, C.trim)
+  box(ctx, x + w - 6, y + 8, 2, 1, p === null ? C.dim : C.ok)
+  // vetro e coperchio
+  frame(ctx, x + 2, y - 1, w - 4, 6, p === null ? '#7f918d' : '#25413f')
+  if (p === null) box(ctx, x + 3, y, w - 6, 1, '#a9b8b4')
+  else {
+    const at = x + 3 + Math.round((w - 12) * p)
+    box(ctx, at, y, 6, 4, '#7fe0d2')
+    box(ctx, at + 2, y, 2, 4, '#effffb')
+  }
+  // la bocca da cui esce la copia
+  box(ctx, x - 2, y + 7, 3, 8, C.ink)
 }
 /** La corsa fra due piani: le porte si chiudono e si riaprono. `p` da 0 a 1. */
 export function drawRide(ctx, p, name, up) {

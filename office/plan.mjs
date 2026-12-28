@@ -30,6 +30,8 @@ export const LIMITS = { x: 400, y: 243, w: 239, h: 52 }
 export const PULL_BOARD = { x: 492, y: 10, w: 70, h: 36 }
 /** L'agenda delle automazioni, sulla parete di chi guida il piano. */
 export const AGENDA = { x: 564, y: 1, w: 75, h: 46 }
+/** La fotocopiatrice, contro la parete di chi guida il piano. */
+export const COPIER = { x: 600, y: 48, w: 32, h: 16 }
 export const DONE_BOARD = { x: 500, y: 160, w: 128, h: 32 }
 export const DOOR = at(4, 35, 'down')
 
@@ -78,6 +80,7 @@ const obstacles = main => [
   { x: 480, y: 144, w: 48, h: 8 },
   { x: 560, y: 144, w: 80, h: 8 },
   OFFICE.desk,
+  COPIER,
   ...(main ? [{ x: DONE_BOARD.x, y: 184, w: DONE_BOARD.w, h: 8 }] : []),
   ...Object.values(SEATS).flat(),
   COUNTER,
@@ -141,6 +144,9 @@ export const AT_REGIA = at(516, 12, 'right'),
   HANDOVER = at(540, 11, 'left'),
   DELIVERY_SPOT = at(604, 12, 'left'),
   AT_COFFEE = at(68, 24, 'up')
+/** Davanti alla fotocopiatrice, e dove sta la copia appena uscita. */
+export const AT_COPIER = at(627, 8, 'up'),
+  COPY_OUT = at(556, 8)
 /** Dove aspetta il fattorino delle automazioni, di fianco alla scrivania. */
 export const ERRAND_SPOT = at(618, 14, 'left')
 

@@ -612,7 +612,7 @@ const HAIR_COLORS = ['#3a2a22', '#7a4a2a', '#c98f3f', '#20202a', '#a3472f', '#d9
 const SKINS = ['#f2c9a5', '#e0a97f', '#b97b52', '#8a5638', '#f6d8bd']
 const PANTS = ['#36485e', '#4a4038', '#3a5148', '#54465f']
 const ACCENTS = ['#f0c64a', '#e8efed', '#e2574c', '#6fd0e0', '#8fdc86']
-const LEAD = {
+export const LEAD = {
   shirt: '#2f3d4f',
   hair: '#c9cfd4',
   skin: SKINS[0],

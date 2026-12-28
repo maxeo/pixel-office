@@ -4,7 +4,7 @@ import { NAME, T, fillPage, person, translate } from '../lang/index.mjs'
 import { Actor } from './actors.mjs'
 import { BossScenes } from './boss.mjs'
 import { blocksOf, boxToPage, nearest, toPage as pageOf, toRoom } from './blocks.mjs'
-import { compareStates, doneKey, movesBetween, operationsBetween, talkNews } from './events.mjs'
+import { compareStates, doneKey, forksBetween, movesBetween, operationsBetween, talkNews } from './events.mjs'
 import { createFeed } from './feed.mjs'
 import { DEMO_LENGTH, demoState } from './demo.mjs'
 import {
@@ -48,7 +48,7 @@ import {
 } from './plan.mjs'
 import { TONE, factOf, joke, operationText, remarksOf } from './phrases.mjs'
 import { floorView, lastTouchOf, latestFloor, openProblems, peopleOf, phaseOf, placeBodies, tablesOf } from './scene.mjs'
-import { BOSS_LOOK, COURIER_LOOK, looksOf } from './sprites.mjs'
+import { BOSS_LOOK, COURIER_LOOK, LEAD, looksOf } from './sprites.mjs'
 import { drawRide } from './furniture.mjs'
 import { forget, picture } from './canvas.mjs'
 import { animateTower, floorsOf, outside, renderTower, rideTower, setupTower } from './tower.mjs'
@@ -126,7 +126,7 @@ function apply(next, moves = new Map()) {
   version++
   people = peopleOf(state)
   const before = looks
-  looks = looksOf(people).set('boss', BOSS_LOOK).set('courier', COURIER_LOOK)
+  looks = looksOf(people).set('boss', BOSS_LOOK).set('courier', COURIER_LOOK).set('copy', LEAD)
   // chi sta uscendo non è più fra le persone del piano: tiene il suo aspetto finché non è fuori
   for (const { guest } of actors.values())
     if (guest && !looks.has(guest.id) && before.has(guest.id)) looks.set(guest.id, before.get(guest.id))
@@ -135,7 +135,7 @@ function apply(next, moves = new Map()) {
   bodies = placeBodies(state, people, bodies)
   const alive = new Set(bodies.map(b => b.id))
   for (const a of actors.values())
-    if (a.id !== 'boss' && a.id !== 'courier' && !alive.has(a.id) && !a.leaving && !a.packing) {
+    if (a.id !== 'boss' && a.id !== 'courier' && a.id !== 'copy' && !alive.has(a.id) && !a.leaving && !a.packing) {
       const move = a.id === a.guest?.id && moves.get(a.id)
       if (move && !first) packUp(a, move)
       else if (calm.matches) actors.delete(a.id)
@@ -290,6 +290,10 @@ const PHONE = { x: OFFICE.desk.x + 48, y: OFFICE.desk.y - 14 }
 const boss = () => actors.get('boss') ?? null
 const COURIER = { id: 'courier', short: T.people.courier, role: 'courier', copies: [] },
   COURIER_BODY = { ...BOSS_BODY, id: 'courier', person: 'courier', work: 'courier' }
+/** Il secondo di chi guida il piano: esce dalla fotocopiatrice e va ad aprire il piano nuovo. */
+let COPY = null,
+  copying = null
+const COPY_BODY = { ...BOSS_BODY, id: 'copy', person: 'copy', work: 'idle' }
 const errands = new Set()
 let planes = [],
   deskPhone = '',
@@ -340,6 +344,19 @@ function enter(at = DOOR) {
   return b
 }
 const scenes = new BossScenes({
+  copier: on => {
+    copying = on ? seconds() : null
+  },
+  copy: (e, spot) => {
+    const a = new Actor('copy', spot)
+    a.last = COPY_BODY
+    a.born = seconds()
+    a.after = () => rideTower({ ...e, sheet: true })
+    COPY = { id: 'copy', short: e.to.name, role: 'lead', copies: [] }
+    actors.set('copy', a)
+    return a
+  },
+  opens: (a, e) => sayAs(a, COPY, { joke: joke('copied'), fact: T.bubbles.opens(e.to.name), tone: 'plain' }),
   ring,
   courier: callCourier,
   due: id => !!state?.floor?.due?.some(e => e.id === id),
@@ -636,7 +653,10 @@ function frame() {
       planes = planes.filter(p => t - p.born < p.time)
       for (const a of actors.values()) {
         a.update(dt)
-        if (a.gone) actors.delete(a.id)
+        if (a.gone) {
+          actors.delete(a.id)
+          a.after?.()
+        }
       }
     }
     if (calm.matches && boss() && t > bossLeaves) actors.delete('boss')
@@ -664,7 +684,8 @@ function draw(t) {
     actors,
     bodies,
     ringing: ringUntil > t ? ringTask : null,
-    people: [...people, BOSS, COURIER],
+    people: [...people, BOSS, COURIER, ...(COPY ? [COPY] : [])],
+    copying: copying === null ? null : Math.min(1, (t - copying) / 3.2),
     looks,
     tables,
     problems,
@@ -761,6 +782,7 @@ function arrive() {
   floats = []
   planes = []
   deskPhone = ''
+  copying = null
   party = 0
   ringUntil = 0
   apply(floorView(raw, floorId))
@@ -1135,7 +1157,8 @@ async function showState(next) {
   const translated = translate(next),
     hadTower = !!raw?.tower,
     // la stanza che riparte da capo non ha un prima: niente traslochi
-    moves = state ? movesBetween(raw?.tower, translated?.tower) : new Map()
+    moves = state ? movesBetween(raw?.tower, translated?.tower) : new Map(),
+    forks = state ? forksBetween(raw?.tower, translated?.tower) : []
   raw = next = translated
   received = Date.now()
   broken = unusable = false
@@ -1175,6 +1198,9 @@ async function showState(next) {
   refresh()
   const mover = [...moves.values()].find(m => m.alone)
   if (mover && !calm.matches) rideTower(mover)
+  // se il piano d'origine è quello che si guarda la scena si recita lì, e la cabina parte alla fine
+  for (const f of calm.matches ? [] : forks)
+    f.from.id === floorId && inside && !ride && !(phone && away) ? scenes.add({ type: 'fork', id: f.to.id, ...f }) : rideTower({ ...f, sheet: true })
   shownAt = received
 }
 /** Nessuna risposta, o una che non si riesce a usare: si torna all'ultima buona, si dice e si continua a chiedere. */

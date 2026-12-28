@@ -2,6 +2,7 @@
 import { T } from '../lang/index.mjs'
 import {
   AGENDA,
+  COPIER,
   DOOR,
   HEIGHT,
   LIFT,
@@ -42,7 +43,8 @@ import {
   frame,
   label,
   paintRoom,
-  tintOf,
+  drawCopier,
+  tintOfFloor,
 } from './furniture.mjs'
 import { onForget, picture } from './canvas.mjs'
 import { fit, textWidth } from './font.mjs'
@@ -52,7 +54,7 @@ import { doneKey } from './events.mjs'
 let room = null,
   roomKey = ''
 const furniture = {}
-function background(date, computers, plain) {
+function background(date, computers, plain, floor) {
   const signs = Object.fromEntries(
     computers.map(c => [
       c.id,
@@ -71,7 +73,7 @@ function background(date, computers, plain) {
   const key = `${date.getHours()}:${date.getMinutes()}|${plain}|${halved}|${JSON.stringify(signs)}`
   if (key !== roomKey) {
     roomKey = key
-    room = picture(WIDTH, HEIGHT, c => paintRoom(c, date, signs, plain && tintOf(plain)))
+    room = picture(WIDTH, HEIGHT, c => paintRoom(c, date, signs, plain && tintOfFloor(floor)))
   }
   return room
 }
@@ -143,7 +145,7 @@ export function drawScene(ctx, s) {
 const meets = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 
 const LIGHT = '#f4fbf9'
-function personThing({ a, b, x, y }, { looks, hovered, pinned, still }) {
+function personThing({ a, b, x, y }, { looks, hovered, pinned, still, time }) {
   const id = `person:${b.person}`
   return {
     base: a.y,
@@ -153,6 +155,16 @@ function personThing({ a, b, x, y }, { looks, hovered, pinned, still }) {
         image = sprite(looks.get(b.person), { ...look, small: b.double })
       const left = x - FOOT.x,
         top = y - FOOT.y + (a.settled && a.spot.sofa ? -2 : 0)
+      // chi sta uscendo dalla fotocopiatrice scivola fuori di lato, come un foglio
+      const out = a.born === undefined ? 1 : Math.min(1, (time - a.born) / 2)
+      if (out < 1) {
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(0, 0, COPIER.x - 1, HEIGHT)
+        ctx.clip()
+        ctx.drawImage(image, left + Math.round((1 - out) * 52), top)
+        return ctx.restore()
+      }
       ctx.fillStyle = '#0b121155'
       ctx.fillRect(x - 8, y - 1, 16, 3)
       ctx.fillRect(x - 6, y - 2, 12, 5)
@@ -170,7 +182,7 @@ function drawStill(s, resting) {
   const fixed = (furniture[kind] ??= buildFurniture(!plain))
   const under = back.getContext('2d')
   empty(under)
-  under.drawImage(background(date, state.computers, plain), 0, 0)
+  under.drawImage(background(date, state.computers, plain, state.floor), 0, 0)
   for (const p of s.phases) drawPhases(under, p.desk, ACCENT[p.host], p)
   const board = state.repository === false ? state.pulls.length > 0 : !plain || state.pulls.length > 0
   if (board) drawPullBoard(under)
@@ -204,6 +216,7 @@ function drawStill(s, resting) {
   }
   const near = Math.min(...[...s.actors.values()].map(a => Math.hypot(a.x - DOOR.x, a.y - DOOR.y)))
   add(LIFT.y + LIFT.h + 0.1, [LIFT.x, LIFT.y - 6, 26, 38], g => drawLift(g, near < 14 ? 1 : near < 34 ? 0.6 : 0))
+  add(COPIER.y + COPIER.h, [COPIER.x - 2, COPIER.y + 2, COPIER.w + 2, 19], g => drawCopier(g, s.copying))
   if (state.limits?.length) {
     add(296, [LIMITS.x, LIMITS.y - 1, LIMITS.w, LIMITS.h + 2], g => drawLimits(g, LIMITS, state.limits, chipOf, date.getTime()))
     light('limits:all', LIMITS.x - 1, LIMITS.y - 1, LIMITS.w + 2, LIMITS.h + 2)

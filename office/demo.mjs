@@ -7,7 +7,7 @@ import { variantOf } from './boss.mjs'
 /** Come nel server: la fase di ogni passo. */
 const phaseOfStep = step => ({ compile: 'code', dex: 'package', package: 'package' })[step]
 
-export const DEMO_LENGTH = 190
+export const DEMO_LENGTH = 230
 const MIN = 60000
 /** Un codice che faccia recitare proprio quella variante. */
 const idFor = (type, at, want) => {
@@ -71,7 +71,9 @@ const RING = 14,
   BACK = 132,
   MOVE = 146,
   /** Da qui il portatile è spento: questo PC no, la pagina gira qui. */
-  LAPTOP_OFF = 86
+  LAPTOP_OFF = 86,
+  /** Quando dal piano principale ne nasce un altro. */
+  FORK = 192
 const task = (id, schedule, more) => ({
   id,
   title: T.demo.example(T.demo.tasks[id]),
@@ -255,6 +257,14 @@ function demoTower(t, base) {
   ]
   const moving = floor('garage', '', 4000, [lead('garage', 'done')], { at: base - 30 * MIN })
   if (on(120)) open.push(floor('nuovo', 'club', -2, [lead('nuovo', 'works', working(2)), ...movers], { created: base + 120000, at: now }))
+  if (on(FORK))
+    open.push(
+      floor('nonni', 'example', 0, [lead('nonni', 'works', working(3))], {
+        created: base + FORK * 1000,
+        at: now,
+        fork: { from: 'demo-casa', name: T.demo.floors.casa },
+      }),
+    )
   // a metà giro una conversazione si chiude: il suo piano sparisce e il conto in basso sale
   if (!on(100)) open.push(moving)
   return {

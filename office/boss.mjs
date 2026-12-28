@@ -1,6 +1,6 @@
 // Le scene fra il capo (chi scrive agli agenti), chi guida il piano e gli agenti: una per volta, nell'ordine in cui sono
 // successe. Nessun disegno.
-import { AT_COFFEE, AT_REGIA, DELIVERY_SPOT, ERRAND_SPOT, HANDOVER, nearOf } from './plan.mjs'
+import { AT_COFFEE, AT_COPIER, COPY_OUT, AT_REGIA, DELIVERY_SPOT, ERRAND_SPOT, HANDOVER, nearOf } from './plan.mjs'
 
 /** Come si recita un evento dipende solo dal suo codice: lo stesso evento va sempre allo stesso modo. */
 export function variantOf(id) {
@@ -309,6 +309,41 @@ export class BossScenes {
       { pose: 'stand', ms: 500, dir: spot.dir, hold: null },
       { pose: 'stand', ms: 50, run: () => courier.leave() },
     ])
+  }
+
+  /** Nasce un piano da questo: chi lo guida fa una copia di sé, che prende i documenti e va ad aprirlo. */
+  fork(e, done) {
+    const { stage } = this,
+      lead = stage.lead()
+    if (!lead) return false
+    this.free(lead).act([
+      { go: AT_COPIER, hold: true },
+      { pose: 'tap', ms: 3400, dir: 'up', hold: null, run: () => stage.copier(true) },
+      {
+        pose: 'stand',
+        ms: 3800,
+        dir: 'left',
+        run: () => {
+          stage.copier(false)
+          const copy = stage.copy(e, COPY_OUT)
+          copy.act([
+            { pose: 'stand', ms: 2000, dir: 'down' },
+            { pose: 'wave', ms: 2400, dir: 'down', run: () => stage.opens(copy, e) },
+            { pose: 'sheet', ms: 700, dir: 'down', hold: true },
+            {
+              pose: 'sheet',
+              ms: 50,
+              run: () => {
+                copy.leave(true)
+                done()
+              },
+            },
+          ])
+        },
+      },
+      { pose: 'nod', ms: 1500, dir: 'left' },
+    ])
+    return true
   }
 
   delivery(e, done) {

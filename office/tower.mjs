@@ -5,7 +5,7 @@ import { T, person } from '../lang/index.mjs'
 import { alarmText, taskLine } from './overlay.mjs'
 import { alarmOf } from './schedule.mjs'
 import { onForget } from './canvas.mjs'
-import { C, frame, tintOf } from './furniture.mjs'
+import { C, frame, tintOf, tintOfFloor } from './furniture.mjs'
 import { BOSS_LOOK, looksOf, sprite } from './sprites.mjs'
 
 const written = {}
@@ -32,13 +32,21 @@ export function outside(floor) {
  * l'attività.
  */
 export const floorsOf = tower =>
-  [...tower.floors].sort(
-    (a, b) =>
-      b.projectAt - a.projectAt ||
-      (a.project < b.project ? 1 : a.project > b.project ? -1 : 0) ||
-      b.created - a.created ||
-      (a.id < b.id ? 1 : -1),
+  withForks(
+    [...tower.floors].sort(
+      (a, b) =>
+        b.projectAt - a.projectAt ||
+        (a.project < b.project ? 1 : a.project > b.project ? -1 : 0) ||
+        b.created - a.created ||
+        (a.id < b.id ? 1 : -1),
+    ),
   )
+/** Un piano nato da un altro sta subito sopra al suo, qualunque età abbiano gli altri. */
+function withForks(floors) {
+  const open = new Set(floors.map(f => f.id)),
+    above = f => [...floors.filter(x => x.fork?.from === f.id).flatMap(above), f]
+  return floors.filter(f => !open.has(f.fork?.from)).flatMap(above)
+}
 /** La sigla di un progetto: le iniziali, o le maiuscole di una parola sola. */
 export function initials(name) {
   const words = name.split(/\s+/).filter(Boolean),
@@ -73,7 +81,7 @@ const ago = ms => {
 
 function drawFloor(ctx, floor, now, t) {
   const o = outside(floor),
-    wall = tintOf(floor.id).wall,
+    wall = tintOfFloor(floor).wall,
     box = (x, y, w, h, c) => {
       ctx.fillStyle = c
       ctx.fillRect(x, y, w, h)
@@ -142,7 +150,7 @@ export function renderTower(tower, current, now) {
           f.project !== floors[i - 1]?.project
             ? `<li class="project"><i style="--tint:${tintOf(f.project).rug[1]}" aria-hidden="true">${safe(initials(f.project))}</i>${safe(f.project)}</li>`
             : ''
-        return `${head}<li><button type="button" class="floor ${o.light}" data-floor="${safe(f.id)}"${f.id === current ? ' aria-current="true"' : ''}><canvas width="${WIDTH}" height="${HEIGHT}" aria-hidden="true"></canvas><span class="plate"><b>${safe(f.name)}</b>${alarm.on ? `<i class="clock${alarm.bad ? ' late' : ''}" aria-hidden="true"></i>` : ''}<small>${f.people.length > 1 ? `${T.tower.agents(f.people.length)} · ` : ''}${f.pullCount ? `${+f.pullCount} PR · ` : ''}${o.working ? T.tower.atWork : o.waiting ? T.tower.onHold : ago(now - f.at)}</small></span><span class="crew">${crewHtml(f)}</span>${o.asks.length ? '<span class="sign asks" aria-hidden="true">?</span>' : o.errors ? '<span class="sign bad" aria-hidden="true">!</span>' : ''}<span class="sr">${safe(alarm.on ? `${words}, ${T.tower.tasksOn(alarm.on)}` : words)}</span></button></li>`
+        return `${head}<li><button type="button" class="floor ${o.light}${born(f, floors) ? ' born' : ''}" data-floor="${safe(f.id)}"${f.id === current ? ' aria-current="true"' : ''}><canvas width="${WIDTH}" height="${HEIGHT}" aria-hidden="true"></canvas>${born(f, floors) ? '<i class="ladder" aria-hidden="true"></i>' : ''}<span class="plate"><b>${safe(f.name)}</b>${alarm.on ? `<i class="clock${alarm.bad ? ' late' : ''}" aria-hidden="true"></i>` : ''}<small>${f.people.length > 1 ? `${T.tower.agents(f.people.length)} · ` : ''}${f.pullCount ? `${+f.pullCount} PR · ` : ''}${o.working ? T.tower.atWork : o.waiting ? T.tower.onHold : ago(now - f.at)}</small></span><span class="crew">${crewHtml(f)}${f.fork ? `<span>${safe(T.tower.bornFrom(f.fork.name))}</span>` : ''}</span>${o.asks.length ? '<span class="sign asks" aria-hidden="true">?</span>' : o.errors ? '<span class="sign bad" aria-hidden="true">!</span>' : ''}<span class="sr">${safe(alarm.on ? `${words}, ${T.tower.tasksOn(alarm.on)}` : words)}</span></button></li>`
       })
       .join(''),
   )
@@ -158,10 +166,24 @@ export function renderTower(tower, current, now) {
       .drawImage((bossImage = sprite(BOSS_LOOK, { pose: 'stand', dir: 'down', frame: 0 })), 0, 0)
   paint()
   follow()
+  ladders(floors)
   describe()
 }
 /** Su uno schermo stretto si vede il palazzo o la stanza, non tutti e due. */
 const visible = () => !!$('tower').offsetParent
+/** Il piano da cui è nato si vede ancora nel palazzo. */
+const born = (f, floors) => floors.some(o => o.id === f.fork?.from)
+/** La scaletta scende dal piano nuovo fino al soffitto di quello d'origine. */
+function ladders(floors) {
+  const row = id => [...$('floors').querySelectorAll('.floor')].find(b => b.dataset.floor === id)
+  for (const f of floors.filter(f => born(f, floors))) {
+    const up = row(f.id),
+      el = up.querySelector('.ladder'),
+      top = up.querySelector('canvas').offsetHeight - 10
+    el.style.top = `${top}px`
+    el.style.height = `${row(f.fork.from).offsetTop - up.offsetTop - top + 12}px`
+  }
+}
 function paint() {
   if (!visible()) return
   for (const b of $('floors').querySelectorAll('.floor')) {
@@ -193,7 +215,7 @@ function follow() {
 }
 let riding = 0
 /** Chi si trasferisce passa nel vano dell'ascensore col suo scatolone, dal piano di prima a quello nuovo. Una volta sola. */
-export function rideTower({ person, from, to }) {
+export function rideTower({ from, to, person = to.people[0], sheet }) {
   const row = id => [...$('floors').querySelectorAll('.floor')].find(b => b.dataset.floor === id),
     end = row(to.id),
     // il piano di prima può essersi appena chiuso: allora sale da terra
@@ -202,7 +224,7 @@ export function rideTower({ person, from, to }) {
   if (!end || !visible()) return
   const ctx = el.getContext('2d')
   ctx.clearRect(0, 0, el.width, el.height)
-  ctx.drawImage(sprite(looksOf(to.people).get(person.id), { pose: 'box', dir: 'down', frame: 0 }), 0, 0)
+  ctx.drawImage(sprite(looksOf(to.people).get(person.id), { pose: sheet ? 'sheet' : 'box', dir: 'down', frame: 0 }), 0, 0)
   el.style.transition = 'none'
   el.style.transform = `translateY(${start}px)`
   el.hidden = false
@@ -220,11 +242,12 @@ let pointed = null
 function describe() {
   const f = floorsOf(latest.tower).find(f => f.id === (pointed ?? latest.current))
   if (!f) return write('floor-info', '')
+  const from = f.fork ? `<div>${safe(T.tower.bornFrom(f.fork.name))}</div>` : ''
   const o = outside(f),
     line = T.tower.summary(o.working, o.waiting, f.snoozed, span(latest.now - f.at))
   write(
     'floor-info',
-    `<b>${safe(f.name)}</b> <span>${safe(f.project)}</span>${f.title !== f.name ? `<div>${safe(f.title)}</div>` : ''}<div>${line}</div>${o.asks.length ? `<div class="warn">${safe(T.tower.asks(o.asks.map(p => p.short).join(', '), person))}</div>` : ''}${o.errors ? `<div class="bad">${T.tower.stopped(o.errors)}</div>` : ''}${f.tasks?.length ? `<div>${safe(alarmText(f.tasks, latest.now))}</div>` : ''}`,
+    `<b>${safe(f.name)}</b> <span>${safe(f.project)}</span>${f.title !== f.name ? `<div>${safe(f.title)}</div>` : ''}<div>${line}</div>${from}${o.asks.length ? `<div class="warn">${safe(T.tower.asks(o.asks.map(p => p.short).join(', '), person))}</div>` : ''}${o.errors ? `<div class="bad">${T.tower.stopped(o.errors)}</div>` : ''}${f.tasks?.length ? `<div>${safe(alarmText(f.tasks, latest.now))}</div>` : ''}`,
   )
 }
 

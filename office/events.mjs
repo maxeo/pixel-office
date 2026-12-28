@@ -48,6 +48,16 @@ export function movesBetween(before, after) {
   return moves
 }
 
+/** I piani nati adesso da un altro che si vede ancora: elenco di { from, to }. */
+export function forksBetween(before, after) {
+  if (!before || !after) return []
+  const known = new Set(before.floors.map(f => f.id))
+  return after.floors
+    .filter(f => f.fork && !known.has(f.id))
+    .map(to => ({ to, from: after.floors.find(f => f.id === to.fork.from) }))
+    .filter(o => o.from)
+}
+
 export function compareStates(before, after) {
   if (!before?.computers || !after?.computers) return []
   const events = []

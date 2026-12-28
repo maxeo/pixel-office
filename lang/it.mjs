@@ -398,6 +398,7 @@ export const IT = {
     summary: (working, waiting, snoozed, ago) =>
       `${working ? `${working} al lavoro` : 'Nessuno al lavoro'}${waiting ? `, ${waiting} in attesa` : ''}${snoozed ? ' · rimandato' : ''} · ultima attività ${ago} fa`,
     asks: (names, who) => (who ? `Aspetta ${who}: ${names}` : `Aspetta una risposta: ${names}`),
+    bornFrom: name => `Nato dal piano «${name}»`,
     crew: {
       works: 'Al lavoro',
       waits: 'In attesa',
@@ -453,6 +454,7 @@ export const IT = {
   bubbles: {
     news: 'Automazione',
     started: 'È partita un’automazione',
+    opens: name => `Apro il piano «${name}»`,
     movesTo: name => `Mi trasferisco al piano «${name}»`,
     movedFrom: name => `Arrivo dal piano «${name}»`,
     bossOnPhone: 'Capo, al telefono',
@@ -513,6 +515,7 @@ export const IT = {
     full: ['Che traffico!', 'La lavagna si riempie.', 'Avanti il prossimo!'],
     ask: ['Come va qui?', 'A che punto siamo?', 'Novità?', 'Tutto bene?'],
     bye: ['Ciao a tutti!', 'Buon lavoro!', 'Alla prossima!'],
+    copied: ['Due è meglio di uno!', 'Vengo bene in copia?', 'Fresco di stampa!'],
     packing: ['Preso tutto?', 'Ultimo scatolone!', 'Mi porto anche la tazza.'],
     arrived: ['Si cambia aria!', 'Dove lo appoggio?', 'Che bella vista!'],
     delivery: ['Ecco fatto!', 'Consegna speciale!', 'Fresco di giornata!'],
@@ -561,6 +564,7 @@ export const IT = {
       vacanze: 'Vacanze di giugno',
       garage: 'Riordino del garage',
       nuovo: 'Calendario dei turni',
+      nonni: 'Album per i nonni',
     },
     tasks: {
       giro: 'giro di controllo',
