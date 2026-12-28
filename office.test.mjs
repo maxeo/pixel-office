@@ -47,7 +47,8 @@ import { alarmOf, hourText, leftText, scheduleText, whenText } from './office/sc
 import { signBoxes } from './office/view.mjs'
 import { T, setLanguage, translate } from './lang/index.mjs'
 import { cardOf, forkLines, phaseLabel, renderChart, renderList } from './office/overlay.mjs'
-import { renderTower } from './office/tower.mjs'
+import { TIMES, Works, heightOf, shownOf, slideOf } from './office/works.mjs'
+import { infoOf, lodgeOf, rowsOf } from './office/tower.mjs'
 import { looksOf } from './office/sprites.mjs'
 import * as cards from './cards.mjs'
 import { textWidth } from './office/font.mjs'
@@ -1009,7 +1010,9 @@ test('i testi che arrivano da fuori non diventano mai HTML, e i link sono solo h
     const pages = withPage(() => {
       const tower = { floors: [floor(BAD)], lodge: [task], closed: 1, boss: null },
         whole = { ...scene, people: [p, { ...p, id: 'g', role: 'guest' }] }
-      renderTower(tower, BAD, NOW)
+      cards.show('floors', rowsOf(tower, BAD, NOW).map(r => r.html).join(''))
+      cards.show('lodge-list', lodgeOf(tower.lodge, NOW))
+      cards.show('floor-info', infoOf(tower.floors[0], NOW))
       renderChart(whole, looksOf(whole.people))
       renderList({ ...whole, state: { ...state, floor: null } })
     })
@@ -1554,4 +1557,185 @@ test('proiettore: sta da solo, da una parte sola del taglio, e chi usa il browse
   usePlan(true)
   const a = new Actor('x', { x: 160, y: 207, dir: 'down' })
   assert.equal(a.look('work', true, 'browser').pose, 'remote')
+})
+
+// Un palazzo finto: ogni piano è alto 60, le scalette vanno dal piano d'origine a quelli d'arrivo.
+const FLOOR = 60
+function site(...ids) {
+  const works = new Works(),
+    height = (origin, id) => {
+      const at = key => works.rows.slice(0, works.rows.findIndex(r => r.id === key)).reduce((n, r) => n + FLOOR * heightOf(r), 0)
+      return at(origin) - at(id)
+    },
+    rows = list =>
+      list.flatMap(name => {
+        const [group, id] = name.split('/'),
+          first = list.find(n => n.startsWith(`${group}/`)) === name
+        return [...(first ? [{ key: group, group }] : []), { key: name, group, id }]
+      }),
+    set = (list, ladders = [], now = false) => works.sync(rows(list), ladders, now),
+    /** Fa passare il tempo un fotogramma per volta e dice se si muove ancora qualcosa. */
+    run = (ms, each = () => {}) => {
+      let busy = true
+      for (let t = 0; t < ms && busy; t += 16) {
+        busy = works.step(16, height)
+        each(t)
+      }
+      return busy
+    },
+    keys = () => works.rows.map(r => r.key)
+  set(ids, [], true)
+  works.finish(height)
+  return { works, set, run, keys, height, row: id => works.row(id) }
+}
+const LADDER = [{ origin: 'a', lane: 0, stops: ['b'] }]
+
+test('lavori: all’apertura il palazzo è già finito e non si muove niente', () => {
+  const s = site('p/b', 'p/a')
+  assert.equal(s.run(16), false)
+  s.set(['p/b', 'p/a', 'q/c'], LADDER, true)
+  s.works.finish(s.height)
+  assert.ok(s.works.rows.every(r => r.open === 1))
+  assert.equal(s.works.ladders.get('a').len, FLOOR)
+  assert.equal(s.works.landings.get('b').open, 1)
+  assert.equal(s.run(16), false)
+})
+
+test('lavori: prima si apre il piano, poi si costruisce la scaletta un pezzo per volta', () => {
+  const s = site('p/a')
+  s.set(['p/b', 'p/a'], LADDER)
+  let last = 0,
+    opened = 0,
+    built = 0
+  const lengths = new Set()
+  s.run(9000, t => {
+    const { open } = s.row('b'),
+      { len } = s.works.ladders.get('a')
+    assert.ok(open >= last, 'il piano si apre e basta')
+    last = open
+    if (open < 1) assert.equal(len, 0, 'la scaletta aspetta il piano')
+    else opened ||= t
+    lengths.add(len)
+    if (len === FLOOR) built ||= t
+  })
+  assert.ok(Math.abs(opened - TIMES.open) < 50, `piano in ${opened}`)
+  assert.ok(Math.abs(built - opened - TIMES.build) < 350, `scaletta in ${built - opened}`)
+  assert.ok(lengths.size >= 5, 'cresce a pezzi')
+  assert.equal(s.run(16), false, 'poi non gira più niente')
+})
+
+test('lavori: un piano tolto ritira la scaletta, spegne le luci e solo dopo si chiude', () => {
+  const s = site('p/b', 'p/a')
+  s.set(['p/b', 'p/a'], LADDER, true)
+  s.works.finish(s.height)
+  s.set(['p/a'])
+  assert.deepEqual(s.keys(), ['p', 'p/b', 'p/a'], 'resta al suo posto mentre si chiude')
+  s.run(9000, () => {
+    const b = s.row('b')
+    if (!b) return
+    if (s.works.landings.size || s.works.ladders.get('a')?.len) assert.equal(b.dark, 0, 'la scaletta va via prima')
+    if (b.dark < 1) assert.equal(b.open, 1, 'le luci prima di chiudere')
+  })
+  assert.deepEqual(s.keys(), ['p', 'p/a'])
+  assert.equal(s.works.ladders.size, 0)
+  assert.equal(s.run(16), false)
+})
+
+test('lavori: la scaletta che sparisce da sola si ritira, e i piani restano fermi', () => {
+  const s = site('p/b', 'p/a')
+  s.set(['p/b', 'p/a'], LADDER, true)
+  s.works.finish(s.height)
+  s.set(['p/b', 'p/a'])
+  s.run(TIMES.retract / 2)
+  const { len } = s.works.ladders.get('a')
+  assert.ok(len > 0 && len < FLOOR, `a metà è lunga ${len}`)
+  s.run(9000, () => assert.ok(s.works.rows.every(r => r.open === 1 && !r.dark)))
+  assert.equal(s.works.ladders.size, 0)
+})
+
+test('lavori: un piano che sparisce e torna a metà si riapre da dove era', () => {
+  const s = site('p/b', 'p/a')
+  s.set(['p/a'])
+  s.run(TIMES.dark + TIMES.close / 2)
+  const { open } = s.row('b')
+  assert.ok(open > 0 && open < 1)
+  s.set(['p/b', 'p/a'])
+  s.run(16)
+  assert.ok(Math.abs(s.row('b').open - open) < 0.05, 'nessun salto')
+  s.run(9000)
+  assert.deepEqual([s.row('b').open, s.row('b').leaving, s.row('b').dark], [1, false, 0])
+})
+
+test('lavori: lo stesso dato ripetuto a metà non fa ripartire niente', () => {
+  const s = site('p/a'),
+    other = site('p/a')
+  for (const x of [s, other]) x.set(['p/b', 'p/a'], LADDER)
+  for (let i = 0; i < 20; i++) {
+    s.run(160)
+    s.set(['p/b', 'p/a'], LADDER)
+    other.run(160)
+    assert.equal(s.row('b').open, other.row('b').open)
+    assert.equal(s.works.ladders.get('a').len, other.works.ladders.get('a').len)
+  }
+})
+
+test('lavori: più piani insieme, e l’intestazione va e viene col suo progetto', () => {
+  const s = site('p/a', 'q/c', 'q/d')
+  s.set(['n/e', 'n/f', 'p/a'])
+  assert.deepEqual(s.keys(), ['n', 'n/e', 'n/f', 'p', 'p/a', 'q', 'q/c', 'q/d'])
+  s.run(9000, () => {
+    const q = s.works.rows.find(r => r.key === 'q')
+    if (s.row('c')?.dark < 1) assert.equal(q.open, 1, 'il nome del progetto resta finché c’è un piano acceso')
+  })
+  assert.deepEqual(s.keys(), ['n', 'n/e', 'n/f', 'p', 'p/a'])
+  assert.ok(s.works.rows.every(r => r.open === 1))
+  // resta un piano: il nome del progetto non si tocca
+  s.set(['n/f', 'p/a'])
+  s.run(9000, () => assert.equal(s.works.rows.find(r => r.key === 'n').open, 1))
+  assert.deepEqual(s.keys(), ['n', 'n/f', 'p', 'p/a'])
+  // e il palazzo può svuotarsi
+  s.set([])
+  assert.equal(s.run(9000), false)
+  assert.deepEqual(s.keys(), [])
+})
+
+test('lavori: si accorge se i piani rimasti cambiano ordine', () => {
+  const s = site('p/a', 'p/b', 'p/c')
+  assert.equal(s.set(['p/a', 'p/c']), false, 'uno in meno non è un cambio d’ordine')
+  assert.equal(s.set(['p/a', 'p/x', 'p/c']), false, 'uno in più nemmeno')
+  assert.equal(s.set(['p/c', 'p/a']), true)
+  s.row('a').slide = { by: -60, p: 0 }
+  assert.equal(slideOf(s.row('a')), -60)
+  s.run(TIMES.slide + 32)
+  assert.equal(slideOf(s.row('a')), 0)
+})
+
+test('lavori: la scaletta trattenuta aspetta chi apre il piano, il piano no', () => {
+  const s = site('p/a')
+  s.works.held.add('b')
+  s.set(['p/b', 'p/a'], LADDER)
+  assert.equal(s.run(9000), false, 'mentre aspetta non gira niente')
+  assert.deepEqual([s.row('b').open, s.works.ladders.get('a').len], [1, 0])
+  s.works.held.delete('b')
+  s.run(9000)
+  assert.equal(s.works.ladders.get('a').len, FLOOR)
+})
+
+test('lavori: lo spazio si apre prima che il piano si veda', () => {
+  assert.deepEqual([heightOf({ open: 0 }), heightOf({ open: 1 })], [0, 1])
+  assert.deepEqual([shownOf({ open: 0.3 }), shownOf({ open: 1 })], [0, 1])
+  assert.ok(heightOf({ open: 0.5 }) > shownOf({ open: 0.5 }))
+})
+
+test('le righe del palazzo: ogni progetto col suo nome una volta sola', () => {
+  const { tower, now } = demoState(20, NOW),
+    rows = rowsOf(tower, tower.floors[0].id, now)
+  assert.equal(new Set(rows.map(r => r.key)).size, rows.length)
+  assert.equal(rows.filter(r => r.id).length, tower.floors.length)
+  assert.equal(rows.filter(r => !r.id).length, new Set(tower.floors.map(f => f.project)).size)
+  assert.equal(rows.filter(r => r.html.includes('aria-current')).length, 1)
+  // nella Dimostrazione un piano si chiude presto, e più avanti un fork con la sua scaletta
+  const names = t => demoState(t, NOW).tower.floors.map(f => f.id)
+  assert.equal(names(23).length - names(25).length, 1)
+  assert.equal(names(261).length - names(263).length, 1)
 })

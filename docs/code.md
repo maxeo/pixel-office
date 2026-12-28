@@ -38,6 +38,7 @@ In the `office/` folder:
 | `overlay.mjs`, `bubbles.mjs`, `phrases.mjs` | cards, bubbles and list; the words |
 | `schedule.mjs` | the automations in words |
 | `tower.mjs` | the tower: order of the floors, ladders, rides in the lift |
+| `works.mjs` | the works on the tower: floors that open and close, ladders that are built and taken down |
 | `demo.mjs` | the made-up data of the demo |
 
 The road of a piece of data: `collector.mjs` → `/state.json` → `translate` (from codes to words) → `floorView` (one floor) → `placeBodies` (a place for everyone) → `drawScene`.

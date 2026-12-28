@@ -78,6 +78,9 @@ const RING = 14,
   GRANDCHILD = 230,
   MERGING = 238,
   MERGED = 246,
+  /** Due conversazioni che si chiudono: una da sola, presto, e un fork con la sua scaletta. */
+  CLOSE = 24,
+  CLOSE_TWIN = 262,
   /** Chi usa il browser interno, e quando: due insieme, poi uno solo più avanti; [chi, da, a]. */
   BROWSING = [
     ['regia', 5, 34],
@@ -290,15 +293,15 @@ function demoTower(t, base) {
         }),
       }),
     )
-  if (on(TWIN))
+  if (on(TWIN, CLOSE_TWIN))
     open.push(floor('stampa', 'example', 0, [lead('stampa', 'works', working(4))], { created: base + TWIN * 1000, at: now, fork: forkOf('casa', 1) }))
   if (on(GRANDCHILD))
     open.push(floor('cornici', 'example', 0, [lead('cornici', 'works', working(6))], { created: base + GRANDCHILD * 1000, at: now, fork: forkOf('nonni', 2) }))
-  // a metà giro una conversazione si chiude: il suo piano sparisce e il conto in basso sale
-  if (!on(100)) open.push(moving)
+  // una conversazione si chiude: il suo piano sparisce e il conto in basso sale
+  if (!on(CLOSE)) open.push(moving)
   return {
     floors: open.sort((a, b) => a.created - b.created),
-    closed: on(100) ? 18 : 17,
+    closed: 17 + on(CLOSE) + on(CLOSE_TWIN),
     lodge: [
       task('posta', { type: 'fixed_time', time: '09:00', days: null }, { project: projects.recipes, next: nextAt(base, 9, 0) }),
       task('moduli', { type: 'webhook' }, { project: projects.club, last: base - 90 * MIN, result: 'succeeded', runs: 4 }),

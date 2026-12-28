@@ -98,10 +98,15 @@ export function morph(from, to) {
   })
   a.slice(b.length).forEach(n => n.remove())
 }
-export function show(id, html) {
+const parse = html => {
   const t = document.createElement('template')
   t.innerHTML = html
-  morph(document.getElementById(id), t.content)
+  return t.content
+}
+export const fill = (element, html) => morph(element, parse(html))
+export function show(id, html) {
+  const next = parse(html)
+  morph(document.getElementById(id), next)
 }
 
 /** Quanti agenti lavorano, su tutti i piani. */

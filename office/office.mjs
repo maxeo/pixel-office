@@ -52,7 +52,7 @@ import { browsersOf, floorView, lastTouchOf, latestFloor, openProblems, peopleOf
 import { BOSS_LOOK, COURIER_LOOK, LEAD, looksOf } from './sprites.mjs'
 import { drawRide } from './furniture.mjs'
 import { forget, picture } from './canvas.mjs'
-import { animateTower, floorsOf, outside, renderTower, rideTower, setupTower } from './tower.mjs'
+import { animateTower, floorsOf, freeLadders, holdLadder, outside, renderTower, rideTower, setupTower, stillTower } from './tower.mjs'
 import { bodyBox, drawScene, signBoxes } from './view.mjs'
 
 const $ = id => document.getElementById(id)
@@ -226,7 +226,10 @@ const tellCalm = (f, fact) => {
 /** La scena si recita sul piano d'origine; se si guarda altro si vede solo la corsa nel palazzo. */
 function born(e) {
   if (calm.matches) return tellCalm(e.from, T.bubbles.bornHere(e.to.name))
-  watched(e.from.id) ? scenes.add({ ...e, type: 'fork' }) : rideTower({ ...e, hold: 'sheet' })
+  if (!watched(e.from.id)) return rideTower({ ...e, hold: 'sheet' })
+  // la scaletta la costruisce chi sale ad aprire il piano, quando esce dalla stanza
+  holdLadder(e.to.id)
+  scenes.add({ ...e, type: 'fork' })
 }
 /** Giù con la cartellina, e su a mani vuote. */
 function roundTrip(e) {
@@ -829,6 +832,7 @@ function goTo(id, then) {
   wake()
 }
 function arrive() {
+  freeLadders()
   state = null
   bodies = []
   actors.clear()
@@ -1205,6 +1209,7 @@ function readDemo() {
   if (Date.now() - demoStart >= DEMO_LENGTH * 1000) {
     demoStart = Date.now()
     state = null
+    stillTower()
     actors.clear()
   }
   const next = demoState((Date.now() - demoStart) / 1000, demoStart)
@@ -1215,6 +1220,7 @@ function readDemo() {
 let shownAt = 0 // quando è arrivato l'ultimo stato mostrato bene
 /** La stanza riparte da capo con quello che c'è adesso. */
 function restart() {
+  freeLadders()
   state = null
   actors.clear()
   visitors.clear()
@@ -1234,6 +1240,8 @@ async function showState(next) {
     moves = state ? movesBetween(raw?.tower, translated?.tower) : new Map(),
     forks = state ? forksBetween(raw?.tower, translated?.tower, translated?.now) : [],
     merges = state ? mergesBetween(raw?.tower, translated?.tower, translated?.now) : []
+  // registro ritrovato, o risposte tornate dopo un vuoto: il palazzo si mostra com'è
+  if (!hadTower || broken) stillTower()
   raw = next = translated
   received = Date.now()
   broken = unusable = false
@@ -1279,6 +1287,7 @@ async function showState(next) {
 }
 /** Nessuna risposta, o una che non si riesce a usare: si torna all'ultima buona, si dice e si continua a chiedere. */
 function lost(error, good, arrived) {
+  stillTower()
   broken = true
   unusable = arrived
   if (arrived) {
@@ -1300,6 +1309,7 @@ document.title = `${T.page.office} · ${NAME}`
 document.body.classList.toggle('demo', demo)
 addEventListener('resize', resize)
 calm.addEventListener('change', () => {
+  if (calm.matches) stillTower()
   if (state) {
     for (const a of actors.values()) {
       a.skip()
@@ -1327,6 +1337,8 @@ for (const event of ['contextlost', 'contextrestored'])
     true,
   )
 document.addEventListener('visibilitychange', () => {
+  // a scheda nascosta non arrivano dati: al ritorno il palazzo si mostra com'è
+  stillTower()
   if (document.hidden) {
     if (timer < 0) cancelAnimationFrame(-timer)
     else clearTimeout(timer)

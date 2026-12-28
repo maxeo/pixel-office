@@ -107,7 +107,7 @@ The diary on the wall lists the ones of the conversation. Green clock: on, with 
 
 ![The tower](images/tower.png)
 
-One floor for every open conversation, grouped by project. A click takes you to that floor. Of the closed ones there is only the number, at the bottom.
+One floor for every open conversation, grouped by project. A click takes you to that floor. Of the closed ones there is only the number, at the bottom. When a conversation opens, the other floors make room and its floor appears; when it closes it turns off the lights and the others move back together.
 
 | Sign | Meaning |
 |---|---|
@@ -127,6 +127,6 @@ One floor for every open conversation, grouped by project. A click takes you to 
 
 ![Three floors born from another one, with their ladders](images/ladders.png)
 
-When a conversation is forked into another one, the two floors stay close together, joined by a ladder. If more than one is born they share the same ladder, which has a landing at every floor it leads to; the floors it passes without a landing have nothing to do with it. A floor born from a floor born from another has its own ladder, a little further right.
+When a conversation is forked into another one, the two floors stay close together, joined by a ladder. If more than one is born they share the same ladder, which has a landing at every floor it leads to; the floors it passes without a landing have nothing to do with it. A floor born from a floor born from another has its own ladder, a little further right. The ladder is built one rung at a time from the original floor, when someone goes to open the new one; before the floor closes it is taken down the same way.
 
-The card of whoever leads the floor says "Born from the floor…" and, after a merge, "Merged back into the floor…" and how long ago. While the merge is pending the card says so in words: the folder is handed over only when T3 Code counts it as delivered. Afterwards the ladder disappears and the floor stays as long as the conversation is open. If the original floor is closed there is no ladder, but the page still says where the floor comes from.
+The card of whoever leads the floor says "Born from the floor…" and, after a merge, "Merged back into the floor…" and how long ago. While the merge is pending the card says so in words: the folder is handed over only when T3 Code counts it as delivered. Afterwards the ladder is taken down and the floor stays as long as the conversation is open. If the original floor is closed there is no ladder, but the page still says where the floor comes from.
