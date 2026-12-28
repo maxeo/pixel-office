@@ -130,7 +130,7 @@ L'agenda sulla parete elenca quelle della conversazione. Orologino verde: attiva
 
 ![Il palazzo](images/palazzo.png)
 
-Un piano per ogni conversazione aperta, raccolti per progetto. Il clic porta a quel piano. Di quelle chiuse c'è solo il numero, in basso. Quando una conversazione si apre, gli altri piani fanno spazio e il suo compare; quando si chiude spegne le luci e gli altri tornano vicini.
+Un piano per ogni conversazione aperta, raccolti per progetto. Il clic porta a quel piano. Di quelle chiuse c'è solo il numero, in basso. Quando una conversazione si apre, gli altri piani fanno spazio e il suo compare; quando si chiude arrivano gli operai a smontarlo.
 
 | Segno | Significato |
 |---|---|
@@ -144,7 +144,16 @@ Un piano per ogni conversazione aperta, raccolti per progetto. Il clic porta a q
 | Omino con lo scatolone nel vano dell'ascensore | un agente si sta trasferendo da un piano all'altro |
 | Omino con un foglio o una cartellina nel vano | va ad aprire un piano nuovo; o si riunisce al piano d'origine |
 | «?» giallo, «!» rosso | qualcuno ti aspetta; qualcuno è fermo per un errore |
+| Operai col casco e gru | una conversazione si è appena chiusa: il suo piano se ne va |
 | Portineria | automazioni senza una conversazione aperta |
+
+### Un piano che se ne va
+
+![Gli operai smontano un piano e la gru lo porta via con un colpo](images/smantellamento.png)
+
+Le luci si spengono, gli operai portano via le finestre e buttano giù il muro, poi il capocantiere alza la paletta e la palla della gru fa volare via il piano. Quelli di sopra cadono al loro posto. Dura circa sette secondi. Se si chiudono più piani insieme la scena intera è una sola: agli altri pensa subito la gru. Se la conversazione riapre, gli operai rimettono tutto a posto.
+
+Succede solo se la conversazione si chiude mentre si guarda. Su uno schermo piccolo, o se il piano non si vede per intero, si spengono le luci e gli altri tornano vicini; chi ha chiesto meno movimento non vede nessuna animazione.
 
 ### Piani nati da altri
 

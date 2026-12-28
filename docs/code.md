@@ -43,6 +43,7 @@ In the `office/` folder:
 | `schedule.mjs` | the automations in words |
 | `tower.mjs` | the tower: order of the floors, ladders, rides in the lift |
 | `works.mjs` | the works on the tower: floors that open and close, ladders that are built and taken down |
+| `wreck.mjs`, `crane.mjs` | the dismantling of a floor: what happens at every moment, and the drawings |
 | `demo.mjs` | the made-up data of the demo |
 
 The road of a piece of data: `collector.mjs` → `/state.json` → `translate` (from codes to words) → `floorView` (one floor) → `placeBodies` (a place for everyone) → `drawScene`.

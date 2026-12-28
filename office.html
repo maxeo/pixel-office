@@ -525,7 +525,7 @@
       #building {
         flex: 1;
         min-height: 0;
-        overflow: auto;
+        overflow: hidden auto;
         padding: 4px 14px 0;
         scrollbar-width: thin;
         scrollbar-color: #3b4a48 transparent;
@@ -735,6 +735,20 @@
         padding: 5px;
         border: 2px solid #0b1211;
         border-top: 0;
+      }
+      /* chi smonta un piano sta davanti a tutto, e quello che vola via non esce dalla colonna */
+      .wreck {
+        position: absolute;
+        left: 0;
+        width: 100%;
+        height: auto;
+        z-index: 4;
+        pointer-events: none;
+        image-rendering: pixelated;
+      }
+      .wrecking,
+      .wrecking #building {
+        overflow-anchor: none;
       }
       #floor-info {
         flex: none;

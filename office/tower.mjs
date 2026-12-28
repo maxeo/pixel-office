@@ -6,6 +6,8 @@ import { alarmText, forkLines, taskLine } from './overlay.mjs'
 import { alarmOf } from './schedule.mjs'
 import { onForget } from './canvas.mjs'
 import { C, frame, tintOf, tintOfFloor } from './furniture.mjs'
+import { MARGIN, drawHole, drawWreck, facadeAt } from './crane.mjs'
+import { AT, WIDE, flightOf } from './wreck.mjs'
 import { Works, heightOf, shownOf, slideOf } from './works.mjs'
 import { BOSS_LOOK, LEAD, looksOf, sprite } from './sprites.mjs'
 
@@ -102,8 +104,8 @@ const ago = ms => {
         : `${Math.floor(m / 1440)} ${T.card.day}`
 }
 
-/** `dark` da 0 a 1: su un piano che si chiude le finestre si spengono una per volta. */
-function drawFloor(ctx, floor, now, t, dark = 0) {
+/** `dark` da 0 a 1: su un piano che si chiude le finestre si spengono una per volta. `gone` ed `edge`: quelle già smontate, e il muro. */
+function drawFloor(ctx, floor, now, t, { dark = 0, gone = [], edge = WIDE } = {}) {
   const o = outside(floor),
     wall = tintOfFloor(floor).wall,
     box = (x, y, w, h, c) => {
@@ -121,6 +123,12 @@ function drawFloor(ctx, floor, now, t, dark = 0) {
     const x = 38 + i * 19,
       y = 4,
       on = o.light === 'on' && i < Math.ceil((1 - dark) * WINDOWS)
+    if (gone[i]) {
+      frame(ctx, x, y, 16, 13, '#0e1615', wall[1])
+      box(x + 2, y + 10, 3, 2, wall[1])
+      box(x + 11, y + 9, 3, 3, wall[1])
+      continue
+    }
     frame(ctx, x, y, 16, 13, on ? '#f3cf7a' : '#5a5440')
     if (on) {
       box(x + 1, y + 1, 14, 2, '#fff0bd')
@@ -140,7 +148,8 @@ function drawFloor(ctx, floor, now, t, dark = 0) {
     box(120, 3, 8, 5, C.gold)
     box(119, 1, 5, 6, wall[2])
   }
-  if (now - floor.created < FRESH) {
+  if (edge < WIDE) drawHole(ctx, edge, wall, HEIGHT)
+  if (now - floor.created < FRESH && !gone.length) {
     // piano appena nato: ponteggio
     for (let x = 36; x < WIDTH - 2; x += 24) box(x, 1, 1, HEIGHT - 3, '#e6b45c')
     for (let x = 34; x < WIDTH - 2; x += 8) box(x, 17, 4, 2, x % 16 ? '#e6b45c' : '#22302e')
@@ -185,6 +194,7 @@ export function rowsOf(tower, current, now) {
 }
 
 const works = new Works(),
+  scenes = new Map(), // piano che si smonta → la sua tela
   elements = new Map() // riga → il suo elemento
 let still = true, // la prossima volta il palazzo si mostra com'è, senza lavori
   seen = false,
@@ -206,6 +216,21 @@ export function freeLadders(id) {
   if (id === undefined ? !works.held.size : !works.held.has(id)) return
   id === undefined ? works.held.clear() : works.held.delete(id)
   start()
+}
+
+/**
+ * Gli operai vengono se il piano si vede tutto. Sullo schermo piccolo ogni piano è una riga bassa: lì si spengono le luci e
+ * basta, come per chi è diventato l'aiutante di un altro piano, che non si è chiuso davvero.
+ */
+works.worth = r => {
+  if (!visible() || document.body.classList.contains('compact')) return false
+  if (latest.tower.floors.some(f => f.people.some(p => p.id === r.id))) return false
+  const own = elements.get(r.key).getBoundingClientRect(),
+    // sul telefono scorre la pagina, sotto l'intestazione
+    view = document.body.classList.contains('phone')
+      ? { top: $('bar').getBoundingClientRect().bottom, bottom: innerHeight }
+      : $('building').getBoundingClientRect()
+  return own.top >= view.top - 4 && own.bottom <= view.bottom + 4
 }
 
 /** Le automazioni senza un piano aperto. */
@@ -320,7 +345,12 @@ function move(now) {
   frameAt = now
   prune()
   place()
-  for (const r of works.rows) if (r.leaving && r.floor && r.dark) paintRow(r)
+  for (const r of works.rows)
+    if (r.floor && ((r.leaving && r.dark) || r.wreck !== undefined || r.facade)) {
+      const facade = r.wreck === undefined ? '' : JSON.stringify(facadeAt(r.wreck, r.short))
+      if (!facade || facade !== r.facade) paintRow(r)
+      r.facade = facade
+    }
   frameId = busy ? requestAnimationFrame(move) : 0
   // le targhe finiscono di spostarsi un attimo dopo
   if (!busy) resting = setTimeout(() => $('shaft').classList.remove('moving'), 500)
@@ -328,9 +358,12 @@ function move(now) {
 /** L'altezza di ogni riga: intera, o quella a cui è arrivata. */
 function size() {
   // prima si misura e poi si scrive, così la pagina si ricalcola una volta sola
-  const natural = works.rows.map(r => (r.open === 1 ? 0 : elements.get(r.key).firstElementChild.offsetHeight))
+  const natural = works.rows.map(r => (r.open === 1 && r.wreck === undefined ? 0 : elements.get(r.key).firstElementChild.offsetHeight))
   works.rows.forEach((r, i) => {
-    const { style } = elements.get(r.key)
+    const li = elements.get(r.key),
+      { style } = li
+    if (r.wreck !== undefined || r.flew) fly(r, li, natural[i])
+    if (r.wreck !== undefined) return
     if (r.open === 1) {
       if (style.height) style.height = style.overflow = style.opacity = ''
     } else {
@@ -342,8 +375,49 @@ function size() {
     if (slide || style.transform) style.transform = slide ? `translateY(${slide}px)` : ''
   })
 }
+/** Un piano che si smonta: dopo il colpo vola via di lato, e il suo posto si chiude quando cadono quelli di sopra. */
+function fly(r, li, tall) {
+  const { style } = li,
+    piece = li.firstElementChild.style,
+    f = r.wreck === undefined ? null : flightOf(r.wreck)
+  if (r.wreck !== undefined) r.tall = tall
+  r.flew = !!f
+  style.overflow = style.opacity = ''
+  style.height = f ? `${tall * heightOf(r)}px` : ''
+  style.position = f ? 'relative' : ''
+  style.zIndex = f ? 3 : ''
+  piece.visibility = f?.gone ? 'hidden' : ''
+  // il nome del progetto gira attorno allo stesso punto: vanno via come un pezzo solo
+  piece.transformOrigin = f ? (r.id === undefined ? '50% 100%' : '50% 0') : ''
+  piece.transform = f ? `translate(${f.x * scaleOf()}px, ${f.y}px) rotate(${f.turn}deg)` : ''
+}
+const scaleOf = () => $('floors').offsetWidth / WIDE
+/** Gli operai e la gru, su una tela davanti al loro piano. */
+function drawScenes() {
+  const active = works.rows.filter(r => r.id !== undefined && r.wreck !== undefined)
+  for (const [id, canvas] of scenes)
+    if (!active.some(r => r.id === id)) {
+      canvas.remove()
+      scenes.delete(id)
+    }
+  // lo spazio in cima quando i piani cadono: così quelli sotto non si muovono. Il browser intanto non deve correggere lo scorrimento
+  const gap = `${works.gap()}px`
+  if ($('roof').style.marginTop !== gap) $('roof').style.marginTop = gap === '0px' ? '' : gap
+  $('tower').classList.toggle('wrecking', gap !== '0px' || active.length > 0)
+  const scale = active.length ? scaleOf() : 1
+  for (const r of active) {
+    let canvas = scenes.get(r.id)
+    const tall = Math.round(r.tall / scale),
+      li = elements.get(r.key)
+    if (!canvas) scenes.set(r.id, (canvas = $('shaft').appendChild(Object.assign(document.createElement('canvas'), { className: 'wreck', width: WIDE }))))
+    if (canvas.height !== tall + MARGIN * 2) canvas.height = tall + MARGIN * 2
+    canvas.style.top = `${li.offsetTop + li.offsetHeight - r.tall - MARGIN * scale}px`
+    drawWreck(canvas.getContext('2d'), { t: r.wreck, short: r.short, floor: r.floor, tall })
+  }
+}
 function place() {
   size()
+  drawScenes()
   if (!visible()) return
   follow()
   drawLadders()
@@ -402,7 +476,7 @@ function drawLadders() {
     li.classList.toggle('crossed', !!clears[i])
   })
 }
-const paintRow = r => drawFloor(rowOf(r.id).querySelector('canvas').getContext('2d'), r.floor, latest.now, tick, r.dark)
+const paintRow = r => drawFloor(rowOf(r.id).querySelector('canvas').getContext('2d'), r.floor, latest.now, tick, r.wreck === undefined ? { dark: r.dark } : facadeAt(r.wreck, r.short))
 function paint() {
   if (!visible()) return
   for (const r of works.rows) if (r.id) paintRow(r)
@@ -440,7 +514,7 @@ function follow() {
     [$('cab'), latest.current],
     [$('tower-boss'), latest.tower.boss],
   ])
-    id && works.row(id) ? stand(el, id) : (el.hidden = true)
+    id && works.row(id) && works.row(id).wreck === undefined ? stand(el, id) : (el.hidden = true)
   const mover = $('tower-mover')
   if (!mover.hidden && works.row(mover.dataset.floor)) stand(mover, mover.dataset.floor)
 }

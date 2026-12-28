@@ -45,7 +45,7 @@ import { INFLATE, PACK, Parcel, RISE } from './office/parcel.mjs'
 import { Switches } from './office/switches.mjs'
 import { Actor } from './office/actors.mjs'
 import { crewHtml, floorsOf, laddersOf } from './office/tower.mjs'
-import { chipOf, contrast, paint } from './office/sprites.mjs'
+import { WORKERS, chipOf, contrast, paint } from './office/sprites.mjs'
 import { drawLimits, isOver, paceOf, timeLeft, worstPace } from './office/furniture.mjs'
 import { alarmOf, hourText, leftText, scheduleText, whenText } from './office/schedule.mjs'
 import { accountNames } from './office/phrases.mjs'
@@ -54,6 +54,7 @@ import { deskPlate, signBoxes } from './office/view.mjs'
 import { T, setLanguage, translate } from './lang/index.mjs'
 import { cardOf, forkLines, phaseLabel, renderChart, renderList } from './office/overlay.mjs'
 import { TIMES, Works, heightOf, shownOf, slideOf } from './office/works.mjs'
+import { AT, WIDE, ballAt, bitsAt, crewAt, dustAt, fallOf, fencesAt, flightOf, windowsAt } from './office/wreck.mjs'
 import { infoOf, lodgeOf, rowsOf } from './office/tower.mjs'
 import { looksOf } from './office/sprites.mjs'
 import * as cards from './cards.mjs'
@@ -1894,6 +1895,135 @@ test('lavori: lo spazio si apre prima che il piano si veda', () => {
   assert.deepEqual([heightOf({ open: 0 }), heightOf({ open: 1 })], [0, 1])
   assert.deepEqual([shownOf({ open: 0.3 }), shownOf({ open: 1 })], [0, 1])
   assert.ok(heightOf({ open: 0.5 }) > shownOf({ open: 0.5 }))
+})
+
+// La scena dello smantellamento: gli operai, la gru e il colpo. Il resto del palazzo segue le regole di sempre.
+const razing = (...ids) => {
+  const s = site(...ids)
+  s.works.worth = () => true
+  for (const r of s.works.rows) r.tall = FLOOR
+  return s
+}
+
+test('gru: la scena dura fra i sei e gli otto secondi, e ogni cosa viene al suo momento', () => {
+  assert.ok(AT.end >= 6000 && AT.end <= 8000)
+  const seen = new Map()
+  for (let t = 0; t <= AT.end; t += 10) {
+    for (const a of crewAt(t)) {
+      if (!seen.has(a.who)) seen.set(a.who, t)
+      assert.ok(Object.hasOwn(WORKERS, a.who), a.who)
+      if (!a.rides) assert.ok(a.x >= -16 && a.x <= WIDE, `${a.who} in ${a.x}`)
+      // al colpo sul piano non c'è più nessuno, tranne chi sta sulla palla
+      if (t >= AT.hit) assert.ok(a.rides, `${a.who} ancora lì a ${t}`)
+    }
+    assert.equal(flightOf(t) === null, t < AT.hit)
+  }
+  assert.deepEqual([...seen.keys()].sort(), ['carrier', 'foreman', 'idler', 'picker'])
+  // le finestre una per volta, tutte prima che arrivi la gru
+  const gone = [0, 1, 2, 3, 4].map(n => [...Array(AT.end)].findIndex((_, t) => windowsAt(t).filter(Boolean).length > n))
+  assert.ok(gone.every((t, i) => t > AT.dark && t < AT.crane && (!i || t > gone[i - 1])), `${gone}`)
+  assert.ok(ballAt(AT.crane - 1) === null && ballAt(AT.hit))
+  // i piani di sopra cadono dopo il volo, rimbalzano poco e si fermano
+  assert.deepEqual([fallOf(AT.gone), fallOf(AT.land), fallOf(AT.calm)], [0, 1, 1])
+  const low = Math.min(...[0.25, 0.5, 0.75].map(p => fallOf(AT.land + (AT.calm - AT.land) * p)))
+  assert.ok(low < 1 && low > 0.8, `rimbalzo ${low}`)
+  assert.deepEqual([crewAt(AT.end), bitsAt(AT.end, 60), dustAt(AT.end, 60), fencesAt(AT.end)], [[], [], [], []])
+})
+
+test('gru: si ritira prima la scaletta, poi vengono gli operai, e quello che sta sotto non si muove', () => {
+  const s = razing('p/b', 'p/a', 'q/c')
+  s.set(['p/b', 'p/a', 'q/c'], LADDER, true)
+  s.works.finish(s.height)
+  for (const r of s.works.rows) r.tall = FLOOR
+  s.set(['p/a', 'q/c'])
+  const under = () => s.works.gap() + FLOOR * heightOf(s.row('b'))
+  let spent = 0
+  s.run(20000, t => {
+    const b = s.row('b')
+    if (!b) return
+    spent = t
+    if (s.works.landings.size || s.works.ladders.get('a')?.len) assert.equal(b.wreck, undefined, 'la scaletta va via prima')
+    if (b.wreck < AT.calm) assert.ok(Math.abs(under() - FLOOR) < 0.01, `${b.wreck}: ${under()}`)
+  })
+  assert.ok(spent > AT.end && spent < AT.end + 2500, `${spent}`)
+  assert.deepEqual([s.keys(), s.works.gap(), s.run(16)], [['p', 'p/a', 'q', 'q/c'], 0, false])
+})
+
+test('gru: più piani insieme, una scena intera e gli altri solo col colpo, tutto entro dieci secondi', () => {
+  const ids = Array.from({ length: 14 }, (_, i) => `p${i % 5}/f${i}`).sort(),
+    s = razing(...ids, 'z/resta')
+  s.set(['z/resta'])
+  const hits = new Set()
+  let spent = 0
+  const busy = s.run(20000, t => {
+    spent = t
+    const rows = s.works.rows.filter(r => r.id && r.wreck !== undefined)
+    assert.ok(rows.filter(r => !r.short).length <= 1, 'una sola scena intera')
+    for (const r of rows) if (r.wreck >= AT.hit) hits.add(r.id)
+  })
+  assert.equal(busy, false)
+  assert.equal(hits.size, 14)
+  assert.ok(spent < 10000, `${spent}`)
+  // col suo ultimo piano se ne va anche il nome del progetto
+  assert.deepEqual([s.keys(), s.works.gap()], [['z', 'z/resta'], 0])
+})
+
+test('gru: il nome del progetto vola col suo ultimo piano, non prima', () => {
+  const s = razing('p/a', 'q/c', 'q/d')
+  s.set(['p/a'])
+  s.run(20000, () => {
+    const q = s.works.rows.find(r => r.key === 'q')
+    if (q?.wreck !== undefined) assert.ok(['c', 'd'].every(id => !s.row(id) || s.row(id).wreck >= AT.hit), 'c’è ancora un piano in piedi')
+  })
+  assert.deepEqual(s.keys(), ['p', 'p/a'])
+})
+
+test('gru: se la conversazione riapre si rimette a posto, prima e dopo il colpo', () => {
+  for (const when of [200, 2000, AT.hit - 50, AT.hit + 200, AT.land - 100, AT.calm + 200]) {
+    const s = razing('p/b', 'p/a')
+    s.set(['p/a'])
+    s.run(when)
+    const before = [heightOf(s.row('b')), s.works.gap()]
+    s.set(['p/b', 'p/a'])
+    s.works.step(0, s.height)
+    const after = [heightOf(s.row('b')), s.works.gap()]
+    before.forEach((x, i) => assert.ok(Math.abs(x - after[i]) < 0.05, `salto a ${when}: ${before} ${after}`))
+    assert.equal(s.run(9000), false)
+    const b = s.row('b')
+    assert.deepEqual([b.open, b.leaving, b.dark, b.wreck, s.works.gap()], [1, false, 0, undefined, 0], `${when}`)
+    // e se poi si chiude davvero, la scena ricomincia dall'inizio
+    s.set(['p/a'])
+    s.run(16)
+    assert.ok(s.row('b').wreck < 50 && !s.row('b').short)
+  }
+})
+
+test('gru: scheda nascosta, movimento ridotto o dato da mostrare subito, e della scena non resta niente', () => {
+  for (const when of [0, 1000, AT.hit + 300, AT.land]) {
+    const s = razing('p/a', 'q/c', 'q/d')
+    s.set(['p/a'])
+    s.run(when)
+    s.works.finish(s.height)
+    assert.deepEqual([s.keys(), s.works.gap(), s.run(16)], [['p', 'p/a'], 0, false], `finita a ${when}`)
+    const o = razing('p/a', 'q/c')
+    o.set(['p/a'])
+    o.run(when)
+    o.set(['p/a', 'q/c'], [], true)
+    assert.ok(o.works.rows.every(r => r.wreck === undefined) && o.works.gap() === 0)
+  }
+})
+
+test('gru: chi non si vede, o è già mezzo chiuso, si chiude come prima; chi cambia posto non chiama nessuno', () => {
+  const s = razing('p/a', 'q/c', 'q/d')
+  s.works.worth = r => r.id === 'd'
+  s.set(['p/a'])
+  s.run(300)
+  assert.deepEqual([s.row('c').wreck, s.row('c').dark > 0, s.row('d').wreck > 0], [undefined, true, true])
+  s.run(20000)
+  assert.deepEqual(s.keys(), ['p', 'p/a'])
+  const m = razing('p/a', 'p/b', 'q/c')
+  m.set(['q/c', 'p/b', 'p/a'])
+  m.run(3000, () => assert.ok(m.works.rows.every(r => r.wreck === undefined)))
 })
 
 test('le righe del palazzo: ogni progetto col suo nome una volta sola', () => {

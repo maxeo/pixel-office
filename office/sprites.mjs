@@ -182,6 +182,15 @@ export const COURIER_LOOK = {
   accent: '#d9822b',
 }
 
+/** Gli operai che smontano un piano, col casco giallo; chi comanda ha quello bianco. */
+const worker = (id, shirt, skin, accent = '#f7c62f') => ({ id: `worker-${id}`, shirt, hair: '#3a2a22', skin, pants: '#34506e', style: 'cap', accessory: 'helmet', accent })
+export const WORKERS = {
+  picker: worker('picker', '#e8752a', '#e0a97f'),
+  carrier: worker('carrier', '#e8752a', '#8a5638'),
+  idler: worker('idler', '#4f9fd0', '#f2c9a5'),
+  foreman: worker('foreman', '#c9d845', '#b97b52', '#f2f5f4'),
+}
+
 /** Mescola due colori esadecimali. */
 export function mix(a, b, t) {
   const p = (c, i) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16)
@@ -456,6 +465,11 @@ export function paint(look, { pose, dir, frame, small, talk }) {
     rect(hx + 3, cy + 2, 7, 1, mix(accent, '#000000', 0.25))
   }
   if (acc === 'band') rect(hx, hy + 2, 12, 1, accent)
+  // il casco di chi lavora al palazzo: va sopra un berretto dello stesso colore
+  if (acc === 'helmet') {
+    rect(hx + 4, hy - 3, 4, 3, mix(accent, '#ffffff', 0.45))
+    rect(side ? hx : hx - 1, hy + 2, side ? 15 : 14, 1, mix(accent, '#000000', 0.18))
+  }
   // cose in mano
   if (pose === 'sheet') {
     if (side) {

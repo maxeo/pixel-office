@@ -52,7 +52,7 @@ export const C = {
 export const ACCENT = { first: '#5fb4e0', second: '#b493ea', here: '#86cc7e' }
 const CARPET = { first: ['#27414d', '#2b4855'], second: ['#39355090', '#3f3b59'], here: ['#2b463a', '#304e41'] }
 
-const box = (ctx, x, y, w, h, c) => {
+export const box = (ctx, x, y, w, h, c) => {
   ctx.fillStyle = c
   ctx.fillRect(x, y, w, h)
 }

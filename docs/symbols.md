@@ -130,7 +130,7 @@ The diary on the wall lists the ones of the conversation. Green clock: on, with 
 
 ![The tower](images/tower.png)
 
-One floor for every open conversation, grouped by project. A click takes you to that floor. Of the closed ones there is only the number, at the bottom. When a conversation opens, the other floors make room and its floor appears; when it closes it turns off the lights and the others move back together.
+One floor for every open conversation, grouped by project. A click takes you to that floor. Of the closed ones there is only the number, at the bottom. When a conversation opens, the other floors make room and its floor appears; when it closes the workers come to take it down.
 
 | Sign | Meaning |
 |---|---|
@@ -144,7 +144,16 @@ One floor for every open conversation, grouped by project. A click takes you to 
 | Person with a box in the lift shaft | an agent is moving from one floor to another |
 | Person with a sheet or a folder in the shaft | is going to open a new floor; or is merging back into the original one |
 | Yellow "?", red "!" | someone is waiting for you; someone is stopped by an error |
+| Workers with helmets and a crane | a conversation has just closed: its floor is going away |
 | Front desk | automations without an open conversation |
+
+### A floor that goes away
+
+![The workers take a floor apart and the crane knocks it away](images/dismantling.png)
+
+The lights go off, the workers carry the windows away and knock down the wall, then the foreman raises the sign and the crane's ball sends the floor flying. The ones above drop into place. It takes about seven seconds. If several floors close together there is only one full scene: the crane deals with the others straight away. If the conversation opens again, the workers put everything back.
+
+It happens only if the conversation closes while you are watching. On a small display, or if the floor is not fully in view, the lights go off and the others move back together; with reduced motion there is no animation at all.
 
 ### Floors born from others
 

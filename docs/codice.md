@@ -43,6 +43,7 @@ Nella cartella `office/`:
 | `schedule.mjs` | le automazioni a parole |
 | `tower.mjs` | il palazzo: ordine dei piani, scalette, corse in ascensore |
 | `works.mjs` | i lavori al palazzo: piani che si aprono e si chiudono, scalette che si costruiscono e si ritirano |
+| `wreck.mjs`, `crane.mjs` | lo smantellamento di un piano: che cosa succede a ogni istante, e i disegni |
 | `demo.mjs` | i dati finti della Dimostrazione |
 
 La strada di un dato: `collector.mjs` → `/state.json` → `translate` (dai codici alle parole) → `floorView` (un piano) → `placeBodies` (un posto a ognuno) → `drawScene`.
