@@ -1,0 +1,6 @@
+{
+  "registry": "~/.t3/userdata/statev2.sqlite",
+  "limits": {
+    "folder": "~/.t3/caches"
+  }
+}

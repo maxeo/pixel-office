@@ -1,0 +1,19 @@
+{
+  "registry": "~/.t3/userdata/statev2.sqlite",
+  "limits": {
+    "folder": "~/.t3/caches"
+  },
+  "main": "00000000-0000-0000-0000-000000000000",
+  "repository": "owner/project",
+  "projectGit": "C:/path/to/project/.git",
+  "builds": "~/pixel-office-builds",
+  "buildScript": "build.sh",
+  "computers": [
+    {
+      "id": "here",
+      "name": "This PC",
+      "slots": ["slot1", "slot2"],
+      "usual": 1
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+# dati di questo PC: mai su GitHub
+/settings.json
+/workers.json
+# storia dei lavori e file di prova
+/.data/
+__pycache__/

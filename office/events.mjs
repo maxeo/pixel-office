@@ -1,0 +1,102 @@
+// Che cosa è cambiato fra due stati di fila. Solo fatti: le battute stanno altrove.
+/** Un foglio della bacheca: lo stato non dà un codice, lo fanno i suoi dati. */
+export const doneKey = x => [x.kind, x.host, x.port ?? '', x.copy, Math.round(x.start)].join('|')
+/** Dopo una pausa lunga non si recita tutto l'arretrato. */
+const FRESH = 3 * 60000
+
+const running = state =>
+  new Map(
+    state.computers.flatMap(c => [
+      ...c.builds.map(b => [`b|${c.id}|${b.copy}|${Math.round(b.start)}`, b]),
+      ...c.emulators.filter(e => e.state === 'busy').map(e => [`e|${e.port}|${e.start}`, e]),
+    ]),
+  )
+
+const MARKS = [25, 50, 75, 90]
+/** Le piccole operazioni fra due stati: file scritti e prove finite. `n` è quanto è avanzato. */
+export function operationsBetween(before, after) {
+  if (!before?.computers || !after?.computers) return []
+  const out = [],
+    was = running(before)
+  for (const [key, x] of running(after)) {
+    const old = was.get(key)
+    if (!old) continue
+    const n = (x.tests ?? 0) - (old.tests ?? Infinity)
+    if (n > 0) out.push({ kind: 'tests', copy: x.copy, port: x.port, start: x.start, n })
+  }
+  for (const [copy, a] of Object.entries(after.activity ?? {})) {
+    const old = before.activity?.[copy]
+    if (old && a.edited > (old.edited ?? after.now - FRESH))
+      out.push({ kind: 'files', copy, n: Math.max(0, a.changed - (old.changed ?? a.changed)) })
+  }
+  return out
+}
+
+export function compareStates(before, after) {
+  if (!before?.computers || !after?.computers) return []
+  const events = []
+  const was = running(before)
+  for (const [key, x] of running(after)) {
+    const old = was.get(key)
+    // un giro mai visto con prove già cadute è successo adesso solo se è cominciato da poco
+    const fallen = x.failed - (old?.failed ?? (after.now - x.start < FRESH ? 0 : x.failed))
+    if (!old && key[0] === 'b' && after.now - x.start < FRESH)
+      events.push({
+        type: 'started',
+        copy: x.copy,
+        host: key.split('|')[1],
+        where: after.computers.find(c => c.id === key.split('|')[1])?.name,
+        item: x,
+      })
+    // un traguardo conta solo se si misura la stessa cosa: dai passi alle prove la percentuale riparte
+    const mark =
+      old &&
+      old.unit === x.unit &&
+      old.percent !== null &&
+      x.percent !== null &&
+      MARKS.findLast(m => old.percent < m && x.percent >= m)
+    if (mark && !fallen) events.push({ type: 'progress', copy: x.copy, port: x.port, mark, item: x })
+    if (fallen > 0)
+      events.push({
+        type: 'testFailed',
+        copy: x.copy,
+        port: x.port,
+        count: fallen,
+        names: (x.names ?? []).filter(n => !old?.names?.includes(n)),
+      })
+  }
+  const known = new Set(before.recent.map(doneKey))
+  for (const x of [...after.recent].reverse())
+    if (!known.has(doneKey(x)) && after.now - x.end < FRESH)
+      events.push({ type: 'finished', copy: x.copy, port: x.port, key: doneKey(x), item: x })
+  for (const [copy, a] of Object.entries(after.activity ?? {})) {
+    const old = before.activity?.[copy]
+    if (old && a.committed > (old.committed ?? 0) && after.now - a.committed < FRESH)
+      events.push({ type: 'committed', copy, at: a.committed })
+  }
+  // il primo elenco di GitHub arriva dopo l'avvio: non sono PR nuove
+  if (before.pullsAge !== null) {
+    const pulls = new Map(before.pulls.map(p => [p.number, p])),
+      open = new Set(after.pulls.map(p => p.number))
+    for (const p of after.pulls) {
+      const old = pulls.get(p.number)
+      if (!old) events.push({ type: 'pullOpened', copy: p.copy, pull: p })
+      else if (p.failed > old.failed) events.push({ type: 'checksFailed', copy: p.copy, pull: p })
+      else if (p.ok && !p.pending && !p.failed && (old.pending || old.failed || !old.ok))
+        events.push({ type: 'checksPassed', copy: p.copy, pull: p })
+    }
+    const merged = new Set((before.merged ?? []).map(p => p.number))
+    for (const p of after.merged ?? [])
+      if (!merged.has(p.number) && !open.has(p.number) && after.now - p.at < 5 * FRESH)
+        events.push({ type: 'pullMerged', copy: pulls.get(p.number)?.copy ?? '', pull: p })
+  }
+  return events
+}
+
+/** Gli eventi nuovi della conversazione con la Regia; all'apertura solo quelli degli ultimi secondi. */
+export function talkNews(before, after) {
+  const events = after?.talk?.events ?? []
+  if (!before?.talk) return events.filter(e => after.now - e.at < 15000)
+  const known = new Set(before.talk.events.map(e => e.id))
+  return events.filter(e => !known.has(e.id) && after.now - e.at < FRESH)
+}

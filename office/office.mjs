@@ -1,0 +1,1051 @@
+// L'ufficio, un piano per volta: prende lo stato, muove gli omini, disegna e risponde a mouse, tocco e tastiera.
+import { headline, safe, show, why } from '../cards.mjs'
+import { NAME, T, fillPage, person, translate } from '../lang/index.mjs'
+import { Actor } from './actors.mjs'
+import { BossScenes } from './boss.mjs'
+import { compareStates, doneKey, operationsBetween, talkNews } from './events.mjs'
+import { createFeed } from './feed.mjs'
+import { DEMO_LENGTH, demoState } from './demo.mjs'
+import {
+  bubbleCount,
+  cardOf,
+  clearBubbles,
+  hasBubble,
+  markChart,
+  phaseLabel,
+  placeCard,
+  renderChart,
+  renderList,
+  say,
+  updateBubbles,
+} from './overlay.mjs'
+import {
+  AGENDA,
+  AT_REGIA,
+  DONE_BOARD,
+  DOOR,
+  HEIGHT,
+  LIMITS,
+  OFFICE,
+  PARTY,
+  PULL_BOARD,
+  PULL_CARDS,
+  SHEETS,
+  STROLLS,
+  WIDTH,
+  frontOfPull,
+  frontOfSheet,
+  nearOf,
+  phaseBox,
+  phoneAt,
+  spotOf,
+  usePlan,
+  visitorOf,
+  zoneOf,
+  zonesOf,
+} from './plan.mjs'
+import { TONE, factOf, joke, operationText, remarksOf } from './phrases.mjs'
+import { floorView, lastTouchOf, latestFloor, openProblems, peopleOf, phaseOf, placeBodies, tablesOf } from './scene.mjs'
+import { BOSS_LOOK, COURIER_LOOK, looksOf } from './sprites.mjs'
+import { drawRide } from './furniture.mjs'
+import { animateTower, floorsOf, outside, renderTower, setupTower } from './tower.mjs'
+import { bodyBox, drawScene, signBoxes } from './view.mjs'
+
+const $ = id => document.getElementById(id)
+const params = new URLSearchParams(location.search),
+  demo = params.has('demo')
+const canvas = $('room'),
+  ctx = canvas.getContext('2d', { alpha: false }),
+  stage = $('stage'),
+  scroller = $('scroller'),
+  card = $('card')
+canvas.width = WIDTH
+canvas.height = HEIGHT
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+
+let raw = null,
+  floorId = params.get('floor'),
+  ride = null
+let state = null,
+  received = 0,
+  broken = false,
+  /** I dati arrivano, ma non si riesce a usarli. */
+  unusable = false
+let people = [],
+  looks = new Map(),
+  bodies = [],
+  tables = new Map(),
+  problems = new Map()
+const actors = new Map(),
+  hiddenSheets = new Set(),
+  hiddenPulls = new Set()
+let party = 0,
+  hovered = null,
+  pinned = null,
+  seek = false,
+  version = 0,
+  scale = 2
+const seconds = () => performance.now() / 1000
+const stateNow = () => state.now + Date.now() - received
+const scene = () => ({ state, people, bodies, problems, phases })
+
+// ---- dallo stato agli omini
+
+let plan = null // la pianta in uso: coi computer delle build o senza
+function apply(next) {
+  // un piano può diventare quello delle build cambiando le impostazioni: la stanza riparte da capo
+  const main = !next.floor || next.floor.main
+  if (main !== plan) {
+    plan = main
+    usePlan(main)
+    actors.clear()
+    bodies = []
+  }
+  const talk = talkNews(state, next),
+    events = compareStates(state, next),
+    operations = operationsBetween(state, next),
+    first = !actors.size
+  state = next
+  version++
+  people = peopleOf(state)
+  looks = looksOf(people).set('boss', BOSS_LOOK).set('courier', COURIER_LOOK)
+  tables = tablesOf(people)
+  problems = openProblems(state, people)
+  bodies = placeBodies(state, people, bodies)
+  const alive = new Set(bodies.map(b => b.id))
+  for (const a of actors.values())
+    if (a.id !== 'boss' && a.id !== 'courier' && !alive.has(a.id) && !a.leaving) {
+      if (calm.matches) actors.delete(a.id)
+      else {
+        if (a.guest?.status) sayAs(a, a.guest, { joke: joke('bye'), tone: 'chat' })
+        a.leave()
+      }
+    }
+  for (const b of bodies) {
+    const spot = spotOf(b.place)
+    let a = actors.get(b.id)
+    if (!a || a.leaving) actors.set(b.id, (a = new Actor(b.id, first || calm.matches ? spot : (a ?? DOOR))))
+    a.place(spot, first || calm.matches)
+    const p = people.find(p => p.id === b.person),
+      fresh = !a.guest && !first && !b.double && p.status
+    a.guest = p
+    // un agente nuovo entra dall'ascensore e si presenta
+    if (fresh) {
+      const hello = () => speak(a, 'hello', p.role === 'lead' ? p.name : `${p.name}: ${p.title}`)
+      calm.matches ? hello() : a.act([{ go: spot }, { pose: 'wave', ms: 1800, dir: 'down', run: hello }])
+    }
+  }
+  phases = phasesNow()
+  for (const e of events) direct(e)
+  for (const o of operations) operate(o)
+  // un compito in attesa si vede anche aprendo la pagina a cose già cominciate
+  if (first) errands.clear()
+  for (const e of [...talk, ...(state.floor?.due ?? [])]) {
+    if (e.type === 'task') {
+      if (errands.has(e.id)) continue
+      errands.add(e.id)
+    }
+    calm.matches ? tellStill(e) : scenes.add(e)
+  }
+  if (state.tower && state.tower.boss !== state.floor.id) scenes.called()
+  const live = new Set(state.recent.map(doneKey))
+  for (const k of hiddenSheets) if (!live.has(k)) hiddenSheets.delete(k)
+}
+
+// ---- segni di quello che succede: cartellini che salgono e fasi delle build
+
+let floats = [],
+  phases = []
+const FLOAT_COLOR = { files: '#8fb4f0', tests: '#84cf92' }
+const waitingOps = new Map() // figura → operazioni non ancora mostrate, sommate per genere
+function operate(o) {
+  const owner = people.find(p => p.copies.includes(o.copy))
+  const b =
+    owner &&
+    (bodies.find(b => b.task && b.task.item.start === o.start && b.task.item.copy === o.copy) ??
+      (o.kind === 'files' ? bodies.find(b => b.id === owner.id) : null))
+  if (!b) return
+  const mine = waitingOps.get(b.id) ?? new Map(),
+    old = mine.get(o.kind)
+  mine.set(o.kind, { ...o, n: o.n + (old?.n ?? 0) })
+  waitingOps.set(b.id, mine)
+}
+/** Un cartellino per volta e per figura, distanziati: chi avanza in fretta somma. */
+function showOperations(t) {
+  floats = floats.filter(f => t - f.born < 2.4)
+  for (const [id, mine] of waitingOps) {
+    const actor = actors.get(id),
+      body = bodies.find(b => b.id === id)
+    if (!actor || !body) {
+      waitingOps.delete(id)
+      continue
+    }
+    if (!actor.home || actor.talking || t < (actor.nextFloat ?? 0)) continue
+    const [kind, o] = mine.entries().next().value
+    mine.delete(kind)
+    if (!mine.size) waitingOps.delete(id)
+    actor.nextFloat = t + 9
+    floats.push({ actor, kind, text: operationText(kind, o.n), color: FLOAT_COLOR[kind], raised: !!body.task, born: t })
+  }
+}
+
+const lastPhase = new Map() // lavoro → ultima fase letta: certi passi di Gradle non dicono niente
+/** Le icone sopra le scrivanie occupate. */
+function phasesNow() {
+  const out = []
+  for (const b of bodies) {
+    const { area, host, index } = b.place,
+      desk = area === 'desk' && zoneOf(host).desks[index]
+    if (!desk) continue
+    // se il passo di adesso non dice la fase resta accesa l'ultima letta, e la scheda lo spiega
+    const read = phaseOf(b.task.item),
+      phase = read ?? lastPhase.get(b.task.key) ?? null
+    lastPhase.set(b.task.key, phase)
+    out.push({ id: `phase:${b.task.key}`, desk, host, phase, sure: !!read, person: b.person, task: b.task })
+  }
+  for (const key of lastPhase.keys()) if (!bodies.some(b => b.task?.key === key)) lastPhase.delete(key)
+  return out
+}
+
+/** Un fumetto col nome di chi parla, attaccato alla sua figura. */
+const sayAs = (actor, p, bubble) =>
+  say({
+    key: actor.id,
+    name: p.short,
+    color: looks.get(p.id)?.shirt ?? '#7f95a8',
+    anchor: () => ({ x: actor.x, y: actor.y - 30 }),
+    started: s => actor.talk(Math.min(s, 4)),
+    ...bubble,
+  })
+/** Una figura parla: il fumetto porta il suo nome e lei muove la bocca finché resta. */
+function speak(actor, kind, fact) {
+  const b = bodies.find(x => x.id === actor.id) ?? actor.last,
+    p = actor.id === 'boss' ? BOSS : actor.id === 'courier' ? COURIER : people.find(x => x.id === b?.person)
+  if (p) sayAs(actor, p, { joke: joke(kind), fact, tone: fact ? TONE[kind] : 'chat' })
+}
+
+// ---- il capo e gli altri
+
+const BOSS = { id: 'boss', short: T.people.boss, role: 'boss', copies: [] },
+  BOSS_BODY = { id: 'boss', person: 'boss', double: false, task: null, work: 'boss', place: {} }
+const PHONE = { x: OFFICE.desk.x + 48, y: OFFICE.desk.y - 14 }
+const boss = () => actors.get('boss') ?? null
+const COURIER = { id: 'courier', short: T.people.courier, role: 'courier', copies: [] },
+  COURIER_BODY = { ...BOSS_BODY, id: 'courier', person: 'courier', work: 'courier' }
+const errands = new Set()
+let planes = [],
+  deskPhone = '',
+  bossLeaves = 0,
+  ringUntil = 0,
+  ringTask = null
+/** Suona la sveglia e dice quale automazione è partita. */
+function ring(e) {
+  ringUntil = seconds() + 5
+  ringTask = e.task
+  const task = state.floor?.tasks.find(t => t.id === e.task)
+  say({
+    key: 'alarm',
+    name: T.bubbles.news,
+    color: '#f0c64a',
+    joke: joke('alarm'),
+    fact: task?.title ?? T.bubbles.started,
+    tone: 'plain',
+    anchor: () => ({ x: AGENDA.x + 8, y: AGENDA.y + AGENDA.h }),
+  })
+}
+function callCourier() {
+  let c = actors.get('courier')
+  if (c) c.skip()
+  else {
+    actors.set('courier', (c = new Actor('courier', DOOR)))
+    c.last = COURIER_BODY
+    c.speed = 84
+  }
+  c.leaving = false
+  return c
+}
+const DOTS = { joke: '● ● ●', tone: 'dots', ms: 4200 }
+/** Parla, ma quello che dice resta fra loro. */
+function dots(actor) {
+  const p = actor.id === 'boss' ? BOSS : actor.guest
+  if (p) sayAs(actor, p, { ...DOTS, started: s => actor.talk(s - 0.3) })
+}
+function enter(at = DOOR) {
+  let b = boss()
+  if (!b) {
+    actors.set('boss', (b = new Actor('boss', at)))
+    b.last = BOSS_BODY
+    b.speed = 84
+    b.greeted = false
+  }
+  b.leaving = false
+  return b
+}
+const scenes = new BossScenes({
+  ring,
+  courier: callCourier,
+  due: id => !!state?.floor?.due?.some(e => e.id === id),
+  boss,
+  enter,
+  dots,
+  lead: () => actors.get(lead()?.id) ?? null,
+  answering: () => people.some(p => p.awaiting),
+  agent: id => actors.get(id) ?? null,
+  joke: (actor, kind) => speak(actor, kind),
+  dotsOnPhone: () =>
+    say({ ...DOTS, key: 'desk-phone', name: T.bubbles.bossOnPhone, color: BOSS_LOOK.shirt, anchor: () => PHONE }),
+  phone: s => {
+    deskPhone = s
+  },
+  fly: (from, to) => planes.push({ from: { x: from.x, y: from.y }, to, born: seconds(), time: 2 }),
+})
+/** Con meno movimento il capo compare al suo posto e se ne va senza camminare. */
+function tellStill(e) {
+  if (e.type === 'task') return ring(e)
+  const chief = actors.get(e.to ?? e.from)
+  if (!chief || (e.type !== 'message' && e.type !== 'reply')) return
+  if (e.type === 'message') {
+    const spot = e.to === lead()?.id ? AT_REGIA : nearOf(chief.spot),
+      b = enter(spot)
+    b.place(spot, true)
+    dots(b)
+    bossLeaves = seconds() + 30
+  } else {
+    dots(chief)
+    bossLeaves = seconds() + 6
+  }
+}
+/** Chi è vicino al capo che passa si raddrizza; uno solo lo dice a voce. */
+function straighten() {
+  const b = boss()
+  if (!b?.walking) return
+  for (const o of bodies) {
+    const a = actors.get(o.id)
+    if (a.walking || Math.abs(a.x - b.x) > 46 || Math.abs(a.y - b.y) > 50) continue
+    a.notice(b.x)
+    if (!b.greeted && !b.leaving && o.work === 'idle' && a.settled) {
+      b.greeted = true
+      speak(a, 'boss')
+    }
+  }
+}
+
+const lead = () => people.find(p => p.role === 'lead')
+/** Che cosa recita chi, per ogni evento. */
+function direct(e) {
+  const owner = people.find(p => p.copies.includes(e.copy)) ?? (e.pull ? lead() : null),
+    actor = owner && actors.get(owner.id)
+  // partenze, traguardi e commit si vedono già nella stanza: a voce solo se non c'è confusione
+  if (['started', 'progress', 'committed'].includes(e.type) && bubbleCount() > 1) return
+  const { kind, fact } = factOf(e),
+    still = calm.matches
+  const tell = who => () => speak(who, kind, fact)
+  if (!actor) {
+    const phone = e.port && phonePoint(e.port),
+      i = state.recent.findIndex(x => doneKey(x) === e.key)
+    const point = phone || (SHEETS[i] ? { x: SHEETS[i].x + 6, y: SHEETS[i].y } : { x: DONE_BOARD.x + 60, y: DONE_BOARD.y })
+    return say({ key: `point-${point.x}`, joke: joke(kind), fact, tone: TONE[kind], anchor: () => point })
+  }
+  // chi parla di una build è la figura che la sta facendo, anche se è l'aiutante
+  if (['started', 'progress', 'testFailed'].includes(e.type)) {
+    const own = bodies.find(
+        b => b.task && b.task.item.copy === e.copy && (e.item ? b.task.item.start === e.item.start : b.task.item.failed),
+      ),
+      who = actors.get(own?.id) ?? actor
+    if (e.type !== 'testFailed' || still) return tell(who)()
+    return who.act([{ pose: 'angry', ms: 2800, dir: 'down', run: tell(who) }])
+  }
+  if (still || e.type === 'committed') return tell(actor)()
+  if (actor.script.length > 8) actor.skip()
+  if (e.type === 'finished' && kind === 'ok') {
+    hiddenSheets.add(e.key)
+    const index = Math.max(
+      0,
+      state.recent.findIndex(x => doneKey(x) === e.key),
+    )
+    actor.act([
+      { pose: 'cheer', ms: 1600, dir: 'down', run: tell(actor) },
+      { go: frontOfSheet(index), hold: true },
+      {
+        pose: 'tap',
+        ms: 900,
+        dir: 'up',
+        hold: null,
+        run: () => {
+          hiddenSheets.delete(e.key)
+          version++
+        },
+      },
+    ])
+  } else if (e.type === 'pullOpened') {
+    hiddenPulls.add(e.pull.number)
+    const index = Math.min(
+      PULL_CARDS.length - 1,
+      Math.max(
+        0,
+        state.pulls.findIndex(p => p.number === e.pull.number),
+      ),
+    )
+    actor.act([
+      { go: frontOfPull(index), hold: true },
+      {
+        pose: 'tap',
+        ms: 1600,
+        dir: 'up',
+        hold: null,
+        run: () => {
+          hiddenPulls.delete(e.pull.number)
+          version++
+          tell(actor)()
+        },
+      },
+    ])
+  } else if (e.type === 'pullMerged') {
+    const boss = actors.get(lead()?.id) ?? actor
+    boss.act([
+      {
+        pose: 'cheer',
+        ms: 4200,
+        dir: 'down',
+        run: () => {
+          party = seconds() + 5
+          tell(boss)()
+        },
+      },
+    ])
+    const free = bodies.filter(b => b.work === 'idle' && actors.get(b.id).settled).map(b => actors.get(b.id))
+    const guests = [...new Set([actor, ...free])].filter(a => a !== boss && !a.busy).slice(0, 3)
+    // quando arriva il primo invitato si festeggia un'altra volta insieme
+    let again = () => {
+      again = () => {}
+      party = seconds() + 5
+      boss.act([{ pose: 'cheer', ms: 3000, dir: 'down' }])
+    }
+    guests.forEach((a, i) => a.act([{ go: PARTY[i] }, { pose: 'cheer', ms: 3000, dir: 'down', run: () => again() }]))
+  } else if (kind === 'failed' || kind === 'red') actor.act([{ pose: 'angry', ms: 2800, dir: 'down', run: tell(actor) }])
+  else actor.act([{ pose: kind === 'passed' ? 'cheer' : 'stand', ms: 1800, dir: 'down', run: tell(actor) }])
+}
+function phonePoint(port) {
+  for (const c of state.computers) {
+    const i = c.emulators.findIndex(e => e.port === port)
+    if (i >= 0) {
+      const p = phoneAt(c.id, i, c.emulators.length)
+      return { x: p.x, y: p.y - 22 }
+    }
+  }
+  return null
+}
+
+/** Chi è libero ogni tanto fa due passi, al massimo due per volta. */
+let nextStroll = 6,
+  nextTalk = 8,
+  nextVisit = 18
+const remarks = b =>
+  remarksOf(state, b, {
+    person: people.find(p => p.id === b.person),
+    touched: lastTouchOf(
+      state,
+      people.find(p => p.id === b.person),
+    ),
+    problem: problems.get(`person:${b.person}`),
+  })
+const any = list => list[Math.floor(Math.random() * list.length)]
+/** Un agente principale (o la Regia) va da chi lavora per lui e chiede come va; l'altro risponde coi dati veri. */
+function visit() {
+  if (actors.has('boss')) return
+  const pairs = bodies.flatMap(b => {
+    const p = people.find(x => x.id === b.person),
+      host = actors.get(b.id),
+      boss = p.parent && actors.get(p.parent),
+      work = bodies.find(x => x.id === p.parent)?.work
+    return host?.settled &&
+      boss?.settled &&
+      ['follow', 'lead', 'idle'].includes(work) &&
+      visitorOf(host.spot) &&
+      remarks(b).length
+      ? [{ b, host, boss }]
+      : []
+  })
+  const pair = any(pairs)
+  if (!pair) return
+  const { b, host, boss } = pair
+  boss.act([
+    { go: visitorOf(host.spot) },
+    { pose: 'stand', ms: 2200, dir: 'left', face: 'left', run: () => speak(boss, 'ask') },
+    {
+      pose: 'stand',
+      ms: 4200,
+      dir: 'left',
+      run: () => {
+        const r = any(remarks(b))
+        if (r && host.home) speak(host, r.kind, r.fact)
+      },
+    },
+  ])
+}
+/**
+ * Un fumetto che resta finché dura: chi scrive una risposta e chi è al telefono con un altro agente. Il testo dei messaggi non
+ * si vede mai.
+ */
+const lastingText = kind => (kind === 'answer' ? T.bubbles.answering(person) : T.bubbles.phoning)
+const lastingOf = id => {
+  const b = bodies.find(b => b.id === id && !b.double)
+  return b?.work === 'answer' ? 'answer' : b?.work === 'work' && b.operation === 'agent' ? 'phone' : null
+}
+function showLasting() {
+  const c = actors.get('courier')
+  if (c && scenes.waiting && !hasBubble('courier'))
+    sayAs(c, COURIER, {
+      joke: T.bubbles.waiting,
+      tone: 'lasting',
+      started: null,
+      keep: () => scenes.waiting && actors.get('courier') === c,
+    })
+  for (const { id } of bodies) {
+    const a = actors.get(id),
+      kind = lastingOf(id)
+    if (kind && a.guest && (a.settled || calm.matches) && !hasBubble(id))
+      sayAs(a, a.guest, {
+        joke: lastingText(kind),
+        tone: 'lasting',
+        started: null,
+        keep: () => lastingOf(id) === kind && actors.get(id) === a && !a.walking,
+      })
+  }
+}
+function idleLife(t) {
+  const free = bodies.filter(b => b.work === 'idle').map(b => actors.get(b.id)),
+    calmOnes = free.filter(a => a.settled)
+  if (t > nextStroll) {
+    nextStroll = t + 6 + Math.random() * 8
+    if (calmOnes.length && free.length - calmOnes.length < 2) {
+      const taken = [...actors.values()].flatMap(a => [a.step?.go, ...a.script.map(s => s.go)]),
+        spots = STROLLS.filter(s => !taken.includes(s))
+      if (spots.length)
+        calmOnes[Math.floor(Math.random() * calmOnes.length)].act([
+          { go: spots[Math.floor(Math.random() * spots.length)] },
+          { pose: 'stand', ms: 2500 },
+        ])
+    }
+  }
+  if (t > nextVisit && !bubbleCount()) {
+    nextVisit = t + 35 + Math.random() * 25
+    nextTalk = t + 22
+    visit()
+  }
+  // ogni tanto uno racconta a che punto è; chi non ha niente di vero da dire al massimo parla del caffè
+  if (t > nextTalk && !bubbleCount()) {
+    nextTalk = t + 11 + Math.random() * 9
+    const b = any(bodies.filter(b => actors.get(b.id).settled)),
+      r = b && any(remarks(b))
+    if (r) speak(actors.get(b.id), r.kind, r.fact)
+    else if (b?.work === 'idle') speak(actors.get(b.id), 'chat')
+  }
+}
+
+// ---- disegno
+
+let last = 0,
+  timer = 0,
+  pace = 1 / 30,
+  drawnAt = 0
+const lively = () =>
+  ride || (!calm.matches && !broken && (party > seconds() || planes.length > 0 || [...actors.values()].some(a => a.walking)))
+function frame() {
+  timer = 0
+  if (document.hidden) return
+  const t = seconds()
+  // il passo segue la media dei tempi: se il computer è carico e un fotogramma tarda, la camminata non fa un balzo
+  pace += (Math.min(0.12, t - last) - pace) * 0.25
+  const dt = lively() ? pace : Math.min(0.2, t - last)
+  last = t
+  if (state) {
+    if (!calm.matches && !broken) {
+      idleLife(t)
+      showOperations(t)
+      scenes.update(t)
+      straighten()
+      planes = planes.filter(p => t - p.born < p.time)
+      for (const a of actors.values()) {
+        a.update(dt)
+        if (a.gone) actors.delete(a.id)
+      }
+    }
+    if (calm.matches && boss() && t > bossLeaves) actors.delete('boss')
+    draw(t)
+    if (ride) riding(t)
+    if (broken) {
+      ctx.fillStyle = 'rgba(8,13,12,.68)'
+      ctx.fillRect(0, 0, WIDTH, HEIGHT)
+    }
+    if (!broken) showLasting()
+    updateBubbles(toPage, view(), performance.now(), headsOnPage)
+    followCard()
+  }
+  schedule()
+}
+/** La stanza com'è adesso, sulla tela. */
+function draw(t) {
+  drawScene(ctx, {
+    planes,
+    deskPhone,
+    floats: broken ? [] : floats,
+    phases,
+    state,
+    actors,
+    bodies,
+    ringing: ringUntil > t ? ringTask : null,
+    people: [...people, BOSS, COURIER],
+    looks,
+    tables,
+    problems,
+    hovered,
+    pinned,
+    seek,
+    version,
+    time: t,
+    still: calm.matches || broken,
+    date: new Date(stateNow()),
+    hiddenSheets,
+    hiddenPulls,
+    party,
+  })
+}
+// ---- da un piano all'altro
+
+const RIDE = 1.1
+/** Va a un piano: l'indirizzo lo ricorda, così ricaricando si resta lì. `then` si esegue all'arrivo. */
+function goTo(id, then) {
+  if (!raw || (id === floorId && !ride)) return then?.()
+  const order = floorsOf(raw.tower).map(f => f.id),
+    up = order.indexOf(id) < order.indexOf(floorId)
+  floorId = id
+  params.set('floor', id)
+  params.delete('from')
+  history.replaceState(null, '', `?${params.toString().replace('demo=', 'demo')}`)
+  hovered = null
+  select(null, true)
+  if (calm.matches || !state) {
+    arrive()
+    then?.()
+  } else ride = { from: seconds(), up, then, name: floorsOf(raw.tower).find(f => f.id === id)?.name ?? '' }
+  renderTower(raw.tower, floorId, stateNow())
+  wake()
+}
+function arrive() {
+  state = null
+  bodies = []
+  actors.clear()
+  hiddenSheets.clear()
+  hiddenPulls.clear()
+  waitingOps.clear()
+  lastPhase.clear()
+  clearBubbles()
+  scenes.reset()
+  floats = []
+  planes = []
+  deskPhone = ''
+  party = 0
+  ringUntil = 0
+  apply(floorView(raw, floorId))
+  refresh()
+}
+function riding(t) {
+  const p = (t - ride.from) / RIDE
+  if (p >= 0.5 && !ride.there) {
+    ride.there = true
+    const { then } = ride
+    arrive()
+    then?.()
+  }
+  if (p >= 1) ride = null
+  else drawRide(ctx, p, ride.name, ride.up)
+}
+
+/**
+ * Al massimo trenta fotogrammi al secondo, a passo con lo schermo, solo se qualcuno cammina o si festeggia; altrimenti otto, e
+ * due se tutto è fermo.
+ */
+function schedule() {
+  if (timer || document.hidden) return
+  timer = lively()
+    ? -requestAnimationFrame(tick)
+    : setTimeout(
+        () => {
+          timer = -requestAnimationFrame(tick)
+        },
+        calm.matches || broken ? 500 : 120,
+      )
+}
+function tick(at) {
+  if (at - drawnAt < 31 && lively()) {
+    timer = -requestAnimationFrame(tick)
+    return
+  }
+  drawnAt = at
+  frame()
+}
+function wake() {
+  if (timer > 0) {
+    clearTimeout(timer)
+    timer = 0
+  }
+  if (!timer && !document.hidden) timer = -requestAnimationFrame(tick)
+}
+
+const headsOnPage = () => {
+  // mentre suona, l'agenda conta più di un volto: i fumetti la lasciano leggere
+  const agenda = { x: AGENDA.x * scale, y: AGENDA.y * scale, w: AGENDA.w * scale, h: AGENDA.h * scale }
+  return [
+    ...[...actors.values()].map(a => ({ x: (a.x - 7) * scale, y: (a.y - 27) * scale, w: 14 * scale, h: 14 * scale })),
+    ...(ringUntil > seconds() ? [agenda, agenda, agenda] : []),
+  ]
+}
+const toPage = p => ({ x: p.x * scale, y: p.y * scale })
+const view = () => ({
+  x: scroller.scrollLeft,
+  y: scroller.scrollTop,
+  w: Math.min(scroller.clientWidth, stage.offsetWidth),
+  h: Math.min(scroller.clientHeight, stage.offsetHeight),
+})
+/** La parte di stanza non coperta dall'elenco aperto con la tastiera. */
+function freeView() {
+  const v = view(),
+    covered = $('list').matches(':focus-within')
+      ? Math.max(0, $('list').getBoundingClientRect().right - Math.max(0, stage.getBoundingClientRect().left))
+      : 0
+  return { ...v, x: v.x + covered, w: v.w - covered }
+}
+function resize() {
+  const dpr = devicePixelRatio || 1,
+    { clientWidth: w, clientHeight: h } = $('view')
+  // il fattore va di quarto in quarto di pixel dello schermo; sotto una certa misura si scorre invece di rimpicciolire ancora
+  const room = Math.min((w * dpr) / WIDTH, (h * dpr) / HEIGHT),
+    factor = Math.max(Math.ceil(6 * dpr), Math.floor(room * 4)) / 4
+  scale = factor / dpr
+  stage.style.width = canvas.style.width = `${WIDTH * scale}px`
+  stage.style.height = canvas.style.height = `${HEIGHT * scale}px`
+  wake()
+}
+
+// ---- mouse, tocco e tastiera
+
+/** Gli elementi sotto il mouse, dal più vicino a chi guarda. */
+function hit(x, y) {
+  const inside = (b, m = 1) => x >= b.x - m && x < b.x + b.w + m && y >= b.y - m && y < b.y + b.h + m
+  const near = [...bodies, BOSS_BODY, COURIER_BODY]
+    .map(b => ({ b, a: actors.get(b.id) }))
+    .filter(o => o.a)
+    .sort((p, q) => q.a.y - p.a.y)
+  for (const { b, a } of near)
+    if (
+      inside(bodyBox(a)) ||
+      (a.home && a.spot.desk && inside({ x: a.spot.desk.x, y: a.spot.desk.y - 6, w: a.spot.desk.w, h: 24 }, 0))
+    )
+      return `person:${b.person}`
+  for (const { b, a } of near) if (signBoxes(a, b, problems).some(s => inside(s, 0))) return `person:${b.person}`
+  return targets().find(o => inside(o.box))?.id ?? null
+}
+function targets() {
+  return [
+    ...state.computers.flatMap(c =>
+      c.emulators.map((e, i) => {
+        const p = phoneAt(c.id, i, c.emulators.length)
+        return { id: `phone:${e.port}`, box: { x: p.x - 7, y: p.y - 20, w: 14, h: 22 } }
+      }),
+    ),
+    ...state.recent.slice(0, SHEETS.length).map((x, i) => ({ id: `sheet:${doneKey(x)}`, box: SHEETS[i] })),
+    ...state.pulls.slice(0, PULL_CARDS.length).map((p, i) => ({ id: `pull:${p.number}`, box: PULL_CARDS[i] })),
+    ...phases.map(p => ({ id: p.id, box: phaseBox(p.desk) })),
+    ...(state.pulls.length > PULL_CARDS.length ? [{ id: 'pulls:all', box: PULL_BOARD }] : []),
+    ...(state.limits?.length ? [{ id: 'limits:all', box: LIMITS }] : []),
+    ...(state.floor?.tasks?.length ? [{ id: 'tasks:all', box: AGENDA }] : []),
+    ...zonesOf(plan)
+      .filter(z => state.computers.some(c => c.id === z.id))
+      .map(z => ({ id: `cabinet:${z.id}`, box: z.cabinet })),
+  ]
+}
+function boxOf(id) {
+  if (id.startsWith('person:')) {
+    const a = actors.get(id.slice(7))
+    return a && bodyBox(a)
+  }
+  return targets().find(o => o.id === id)?.box
+}
+
+let shown = null,
+  cardTime = 0
+/**
+ * Il mouse illumina e basta; la scheda si apre con un clic, un tocco o Invio. `from` dice se si cerca dallo schema o
+ * dall'elenco.
+ */
+function select(id, pin = false, from = false) {
+  seek = from && !!id
+  if (pin) {
+    pinned = id
+    shown = null
+  } else hovered = id
+  markChart(pinned ?? hovered)
+  wake()
+}
+function followCard() {
+  const id = pinned,
+    now = performance.now()
+  if (id !== shown || now - cardTime > 1000) {
+    const html = id && cardOf(id, scene(), stateNow())
+    cardTime = now
+    if (!html) {
+      card.hidden = true
+      pinned = null
+      shown = null
+      return
+    }
+    show('card-body', html)
+    card.hidden = false
+    shown = id
+  }
+  const box = id && !card.hidden && boxOf(id)
+  if (box) placeCard(card, { x: box.x * scale, y: box.y * scale, w: box.w * scale, h: box.h * scale }, freeView())
+}
+const point = e => {
+  const r = canvas.getBoundingClientRect()
+  return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]
+}
+canvas.addEventListener('pointermove', e => {
+  if (!state || e.pointerType === 'touch') return
+  const id = hit(...point(e))
+  canvas.style.cursor = id ? 'pointer' : ''
+  const phase = phases.find(p => p.id === id),
+    hint = phase ? phaseLabel(phase) : ''
+  if (canvas.title !== hint) canvas.title = hint
+  if (id !== hovered) select(id)
+})
+canvas.addEventListener('pointerleave', () => {
+  if (hovered) select(null)
+})
+canvas.addEventListener('click', e => {
+  if (state) {
+    const id = hit(...point(e))
+    hovered = null
+    select(id === pinned ? null : id, true)
+  }
+})
+document.addEventListener('pointerdown', e => {
+  if (pinned && !e.target.closest('#card, #room, [data-id]')) select(null, true)
+})
+/** Lo schema si apre col suo pulsante; all'apertura della pagina è chiuso. */
+function openChart(on) {
+  $('chart').hidden = !on
+  $('chart-toggle').setAttribute('aria-expanded', on)
+}
+// Esc chiude prima la scheda, poi lo schema
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return
+  if (!pinned) openChart(false)
+  hovered = null
+  select(null, true)
+})
+$('close').addEventListener('click', () => select(null, true))
+for (const area of [$('tree'), $('list')]) {
+  const idOf = e => e.target.closest('[data-id]')?.dataset.id ?? null
+  area.addEventListener('pointerover', e => select(idOf(e), false, true))
+  area.addEventListener('pointerleave', () => select(null))
+  area.addEventListener('focusin', e => {
+    if (e.target.matches(':focus-visible')) select(idOf(e), false, true)
+  })
+  area.addEventListener('focusout', () => select(null))
+  area.addEventListener('click', e => {
+    const id = idOf(e)
+    if (id) {
+      hovered = null
+      select(id === pinned ? null : id, true)
+    }
+  })
+}
+$('chart-toggle').addEventListener('click', () => openChart($('chart').hidden))
+
+// ---- dati
+
+/** In cima: su un piano coi computer i conteggi delle build, sugli altri chi lavora. */
+function heading() {
+  const top = headline(state, stateNow(), broken && trouble()),
+    f = state.floor,
+    note =
+      raw.tower || ['ok', 'wait', 'off'].includes(raw.registry)
+        ? ''
+        : ` · <span class="warn">${T.page.registry[raw.registry] ?? ''}</span>`
+  if (!f) return `<h1>${top.counts}</h1><p>${top.note}${note}</p>`
+  if (f.alone) return `<h1>${safe(f.name)}</h1><p>${top.note}${note}</p>`
+  const o = outside(f)
+  return `<h1>${safe(f.name)}</h1><p>${f.main ? `${top.counts} · ` : f.project ? `${safe(f.project)} · ` : ''}${f.settled ? T.page.vacant : T.page.atWork(o.working)} · ${top.note}</p>`
+}
+/** Chi aspetta una risposta, su qualunque piano: un pulsante ciascuno, che porta da lui. */
+function renderCalls() {
+  const calls = raw.tower?.floors.flatMap(f => outside(f).asks.map(p => ({ f, p }))) ?? []
+  show(
+    'calls',
+    calls
+      .slice(0, 3)
+      .map(
+        ({ f, p }) =>
+          `<button type="button" data-floor="${safe(f.id)}" data-person="${safe(p.id)}">${safe(T.page.calls(p.role === 'lead' ? f.name : p.short, person))}</button>`,
+      )
+      .join('') + (calls.length > 3 ? `<span>${T.page.moreCalls(calls.length - 3)}</span>` : ''),
+  )
+}
+$('calls').addEventListener('click', e => {
+  const b = e.target.closest('button')
+  if (b) {
+    const { floor, person: who } = b.dataset
+    goTo(floor, () => select(`person:${who}`, true, true))
+  }
+})
+
+/** Che cosa non va, in poche parole: nessuna risposta, o una che non si legge. */
+const trouble = () => (unusable ? T.page.unreadable : T.page.silent)
+function refresh() {
+  show(
+    'top',
+    state
+      ? heading()
+      : `<h1>${T.page.office}</h1><p${broken ? ' class="warn"' : ''}>${broken ? `${trouble()}. ${T.page.retry}` : T.page.loading}</p>`,
+  )
+  $('lost').hidden = !broken
+  if (broken) {
+    $('lost-why').textContent = trouble()
+    $('lost-time').textContent = unusable
+      ? T.page.unusable
+      : state?.dataAt
+        ? T.page.lastData(new Date(state.dataAt).toLocaleTimeString(T.locale))
+        : T.page.noData
+  }
+  // la stanza è vuota: si dice perché, invece di far credere che non lavori nessuno
+  $('empty').hidden = broken || !state?.floor?.alone || people.length > 0
+  $('chart-toggle').hidden = !people.length
+  if (!$('empty').hidden) $('empty-why').textContent = `${why(raw)} ${T.page.emptyHelp}`
+  if (raw?.tower) {
+    renderTower(raw.tower, floorId, stateNow())
+    renderCalls()
+  }
+  if (state && !broken) {
+    renderChart(scene(), looks)
+    markChart(pinned ?? hovered)
+    renderList(scene())
+  }
+}
+const readState = async () => {
+  const r = await fetch('/state.json', { signal: AbortSignal.timeout(8000) })
+  if (!r.ok) throw new Error(`risposta ${r.status}`)
+  return r.json()
+}
+
+let demoStart = 0
+function readDemo() {
+  demoStart ||= Date.now() - (+params.get('from') || 0) * 1000
+  if (Date.now() - demoStart >= DEMO_LENGTH * 1000) {
+    demoStart = Date.now()
+    state = null
+    actors.clear()
+  }
+  const next = demoState((Date.now() - demoStart) / 1000, demoStart)
+  if (!next) throw new Error('demo')
+  return next
+}
+
+let shownAt = 0 // quando è arrivato l'ultimo stato mostrato bene
+/** La stanza riparte da capo con quello che c'è adesso. */
+function restart() {
+  state = null
+  actors.clear()
+  bodies = []
+  scenes.reset()
+}
+/** Aspetta un momento libero, così non si ruba un fotogramma a chi cammina. */
+const idle = () => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 800 }) : r()))
+/** Mostra uno stato; se qualcosa non torna lancia un errore, e chi chiama rimette l'ultimo buono. */
+async function showState(next) {
+  // appena acceso, il server non ha ancora niente da dire
+  if (next && !next.computers && !raw) return false
+  const translated = translate(next),
+    hadTower = !!raw?.tower
+  raw = next = translated
+  received = Date.now()
+  broken = unusable = false
+  // la Dimostrazione si propone solo a chi non ha ancora collegato niente
+  document.body.classList.toggle('bare', !demo && next.registry === 'off' && !next.builds && !next.repository)
+  if (next.tower) {
+    // il piano si sceglie una volta sola, all'apertura; poi cambia solo se sparisce dal palazzo
+    const known = id => floorsOf(next.tower).some(f => f.id === id)
+    const id = known(floorId) ? floorId : latestFloor(next.tower)
+    if (id !== floorId) {
+      floorId = id
+      if (state) restart()
+    }
+  }
+  // registro perso o ritrovato: la stanza riparte con l'altra squadra
+  if (state && hadTower !== !!next.tower) restart()
+  if ($('tower').hidden !== !next.tower) {
+    $('tower').hidden = !next.tower
+    resize()
+  }
+  if (!ride) {
+    apply(floorView(next, floorId))
+    // un dato che non si riesce a disegnare si scopre qui, non a metà di un fotogramma
+    draw(seconds())
+  }
+  stage.classList.add('ready')
+  wake()
+  // schema ed elenco aspettano
+  await idle()
+  refresh()
+  shownAt = received
+}
+/** Nessuna risposta, o una che non si riesce a usare: si torna all'ultima buona, si dice e si continua a chiedere. */
+function lost(error, good, arrived) {
+  broken = true
+  unusable = arrived
+  if (arrived) {
+    console.error(error)
+    ride = null
+    raw = good && translate(good)
+    received = shownAt
+    restart()
+    if (raw) apply(floorView(raw, floorId))
+  }
+  wake()
+  refresh()
+}
+const feed = createFeed({ read: () => (demo ? readDemo() : readState()), show: showState, failed: lost })
+const load = () => (document.hidden ? null : feed())
+
+fillPage()
+document.title = `${T.page.office} · ${NAME}`
+document.body.classList.toggle('demo', demo)
+addEventListener('resize', resize)
+calm.addEventListener('change', () => {
+  if (state) {
+    for (const a of actors.values()) {
+      a.skip()
+      a.place(a.spot, calm.matches)
+    }
+    wake()
+  }
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (timer < 0) cancelAnimationFrame(-timer)
+    else clearTimeout(timer)
+    timer = 0
+    return
+  }
+  last = seconds()
+  load()
+  wake()
+})
+setupTower(id => goTo(id))
+resize()
+setInterval(() => {
+  if (!calm.matches) animateTower()
+}, 700)
+load()
+setInterval(load, demo ? 1000 : 3000)

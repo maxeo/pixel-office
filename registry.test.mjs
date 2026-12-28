@@ -1,0 +1,496 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { Registry, buildFloors, limitsOf, matchThreads, operationOf, providerOf, shortId, shortTitle } from './registry.mjs'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url)),
+  LOCAL = path.join(HERE, 'settings.json'),
+  PYTHON = (fs.existsSync(LOCAL) && JSON.parse(fs.readFileSync(LOCAL, 'utf8')).python) || 'python'
+const NOW = Date.now(),
+  ago = s => new Date(NOW - s * 1000).toISOString()
+/** Senza Python queste prove si saltano, e si legge perché. In una CI invece devono girare: lì la mancanza è un errore. */
+const NO_PYTHON = (() => {
+  try {
+    execFileSync(PYTHON, ['-c', 'import sqlite3'], { stdio: 'ignore' })
+    return false
+  } catch {
+    return process.env.CI ? false : `Python non trovato («${PYTHON}»): prova saltata`
+  }
+})()
+const SECRET = 'TESTO-RISERVATO'
+
+/** Un registro finto: stesse tabelle, contenuto inventato. */
+function fakeDatabase(file) {
+  const threads = [],
+    runs = [],
+    subagents = [],
+    messages = [],
+    items = [],
+    requests = []
+  const thread = (id, title, created, more = {}) =>
+    threads.push([
+      id,
+      'p1',
+      title,
+      ago(created),
+      ago(more.updated ?? created),
+      'claudeAgent',
+      JSON.stringify({
+        modelSelection: { model: 'modello-1', options: [{ id: 'effort', value: 'high' }] },
+        lineage: {
+          parentThreadId: more.parent ?? null,
+          relationshipToParent: more.parent ? 'subagent' : null,
+          rootThreadId: more.root ?? id,
+        },
+        settledOverride: more.settled ? 'settled' : null,
+        settledAt: more.settled ? ago(more.settled) : null,
+        snoozedUntil: more.snoozed ?? null,
+        pullRequests: more.pulls ?? [],
+        segreto: SECRET,
+      }),
+    ])
+  const run = (thread, n, status, from, to) =>
+    runs.push([`${thread}-run${n}`, thread, n, 'claudeAgent', status, ago(from), to === undefined ? null : ago(to), '{}'])
+  const item = (thread, n, type, status, tool) =>
+    items.push([
+      `${thread}-i${n}`,
+      thread,
+      n,
+      type,
+      status,
+      ago(2),
+      JSON.stringify({ toolName: tool, input: SECRET, output: SECRET }),
+    ])
+  const message = (id, thread, run, when, payload) =>
+    messages.push([id, thread, run, 'user', ago(when), ago(when), JSON.stringify({ text: SECRET, ...payload })])
+  const agent = (id, parent, child, status) =>
+    subagents.push([id, parent, child, status, ago(100), JSON.stringify({ prompt: SECRET })])
+  thread('casa', 'Casa', 9000, {
+    pulls: [{ number: 7, repository: 'x/y', url: 'https://example.com/7', linkedAt: ago(5), snapshot: { title: SECRET } }],
+  })
+  run('casa', 1, 'completed', 60, 20)
+  thread('t:foto', 'Casa 0.4: editor di foto', 8000, { parent: 'casa', root: 'casa' })
+  agent('a1', 'casa', 't:foto', 'running')
+  run('t:foto', 1, 'running', 50)
+  item('t:foto', 1, 'dynamic_tool', 'running', 'Edit')
+  thread('t:prove', 'Casa: prove', 7000, { parent: 't:foto', root: 'casa' })
+  agent('a2', 't:foto', 't:prove', 'running')
+  run('t:prove', 1, 'completed', 90, 70)
+  thread('t:chiede', 'Casa: chiede', 6000, { parent: 'casa', root: 'casa' })
+  agent('a3', 'casa', 't:chiede', 'running')
+  run('t:chiede', 1, 'running', 50)
+  requests.push(['q1', 't:chiede', 'user_input', 'pending', ago(30), JSON.stringify({ answers: { [SECRET]: SECRET } })])
+  thread('t:vecchio', 'Casa: finito da un pezzo', 5000, { parent: 'casa', root: 'casa' })
+  agent('a4', 'casa', 't:vecchio', 'completed')
+  run('t:vecchio', 1, 'completed', 4000, 3000)
+  message('m1', 'casa', 'casa-run1', 60, { createdBy: 'user' })
+  message('m2', 'casa', 'casa-run1', 50, { createdBy: 'user', scheduledTaskId: 's1' })
+  message('m3', 'casa', null, 40, { createdBy: 'agent', delegatedCompletion: { taskIds: ['a2', 'ignoto'] } })
+  message('m4', 'casa', null, 35, { createdBy: 'agent', notification: { summary: SECRET } })
+  message('m5', 't:foto', null, 30, { createdBy: 'agent', senderThreadId: 'casa' })
+  thread('altro', 'Un altro lavoro', 4000, { snoozed: ago(-900) })
+  run('altro', 1, 'failed', 300, 200)
+  message('m6', 'altro', 'altro-run1', 300, { createdBy: 'user' })
+  for (let i = 0; i < 5; i++) thread(`chiuso${i}`, `Chiuso ${i}`, 90000, { settled: 1000 * (i + 1) })
+  // una partenza che aspetta la fine del turno
+  runs.push([
+    'foto-coda',
+    't:foto',
+    2,
+    'claudeAgent',
+    'queued',
+    ago(9),
+    null,
+    JSON.stringify({ userMessageId: 'm7', segreto: SECRET }),
+  ])
+  message('m7', 't:foto', 'foto-coda', 9, { createdBy: 'agent', scheduledTaskId: 'task:giro' })
+  const tasks = [],
+    task = (id, enabled, schedule, thread, next, last, result) =>
+      tasks.push([
+        `task:${id}`,
+        `Esempio ${id}`,
+        SECRET,
+        enabled,
+        JSON.stringify(schedule),
+        'p1',
+        thread,
+        next && ago(next),
+        last && ago(last),
+        result,
+        SECRET,
+        3,
+        ago(10),
+        SECRET,
+        SECRET,
+        SECRET,
+      ])
+  task('giro', 1, { type: 'interval', everyMs: 2700000 }, 'casa', -600, 60, 'succeeded')
+  task('fermo', 0, { type: 'fixed_time', timeOfDay: '09:00', weekdays: [1, 2] }, 't:foto', null, null, 'never')
+  task('sola', 1, { type: 'webhook', signature: { secret: SECRET }, filters: [{ value: SECRET }] }, null, null, null, 'never')
+  task('chiusa', 1, { type: 'once', runAt: ago(-60) }, 'chiuso4', -60, null, 'never')
+  const P = 'orchestration_v2_projection_'
+  const script = `import json,sqlite3,sys
+d=json.load(sys.stdin); db=sqlite3.connect(sys.argv[1]); P='${P}'
+db.execute('PRAGMA journal_mode=WAL')
+db.executescript(f'''
+CREATE TABLE {P}threads(thread_id TEXT PRIMARY KEY,project_id,title,created_at,updated_at,provider_instance_id,payload_json,archived_at,deleted_at);
+CREATE TABLE {P}runs(run_id TEXT PRIMARY KEY,thread_id,ordinal,provider,status,requested_at,completed_at,payload_json);
+CREATE TABLE {P}subagents(subagent_id TEXT PRIMARY KEY,thread_id,child_thread_id,status,updated_at,payload_json);
+CREATE TABLE {P}messages(message_id TEXT PRIMARY KEY,thread_id,run_id,role,created_at,updated_at,payload_json);
+CREATE TABLE {P}turn_items(turn_item_id TEXT PRIMARY KEY,thread_id,ordinal,type,status,updated_at,payload_json);
+CREATE TABLE {P}runtime_requests(runtime_request_id TEXT PRIMARY KEY,thread_id,kind,status,created_at,payload_json);
+CREATE TABLE scheduled_tasks(task_id,title,prompt,enabled,schedule_json,project_id,thread_id,next_run_at,last_run_at,last_run_status,last_run_error,run_count,updated_at,webhook_token,webhook_secret,gate_script);
+CREATE TABLE projection_projects(project_id TEXT PRIMARY KEY,title,created_at); INSERT INTO projection_projects VALUES('p1','progetto','2026-01-01T00:00:00.000Z');''')
+for t,rows in d.items():
+    for r in rows: db.execute(f"INSERT INTO {'' if t=='scheduled_tasks' else P}{t} VALUES({','.join('?'*len(r))}{',NULL,NULL' if t=='threads' else ''})",r)
+db.commit(); db.close()`
+  execFileSync(PYTHON, ['-c', script, file], {
+    input: JSON.stringify({
+      threads,
+      runs,
+      subagents,
+      messages,
+      turn_items: items,
+      runtime_requests: requests,
+      scheduled_tasks: tasks,
+    }),
+    env: { ...process.env, PYTHONUTF8: '1' },
+  })
+}
+
+test('registro finto: persone, stati, messaggi e nessun testo riservato', { skip: NO_PYTHON }, async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-')),
+    file = path.join(folder, 'finto.sqlite').replaceAll('\\', '/')
+  const registry = new Registry(PYTHON, path.join(HERE, 'registry.py'), file)
+  t.after(async () => {
+    const gone = new Promise(r => registry.child?.once('exit', r) ?? r())
+    registry.stop()
+    await gone
+    fs.rmSync(folder, { recursive: true, force: true })
+  })
+  fakeDatabase(file)
+  const before = fs.readFileSync(file)
+  const raw = await registry.read()
+  assert.ok(raw.threads, JSON.stringify(raw))
+  assert.ok(!JSON.stringify(raw).includes(SECRET))
+  assert.deepEqual(fs.readFileSync(file), before)
+  const team = [
+    { role: 'lead', name: 'Regia', short: 'Regia', copies: [] },
+    { role: 'main', name: 'Agente foto', short: 'Foto', what: 'foto', copies: ['foto-1'] },
+  ]
+  const tower = buildFloors(raw, {
+    settings: { main: 'casa', floors: { casa: 'Casa bella' }, threads: { foto: 'Agente foto' } },
+    team,
+    now: NOW,
+  })
+  assert.deepEqual(
+    tower.floors.map(f => [f.name, f.main, f.snoozed, f.project]),
+    [
+      ['Casa bella', true, false, 'progetto'],
+      ['Un altro lavoro', false, true, 'progetto'],
+    ],
+  )
+  const [casa, altro] = tower.floors
+  // chi ha finito da un pezzo è uscito; ognuno è legato a chi l'ha chiamato davvero
+  assert.deepEqual(
+    casa.people.map(p => [p.short, p.role, p.parent, p.status, p.operation]),
+    [
+      ['Regia', 'lead', null, 'agents', null],
+      ['Foto', 'main', 'casa', 'works', 'write'],
+      ['Prove', 'helper', 'foto', 'waits', null],
+      ['Chiede', 'main', 'casa', 'asks', null],
+    ],
+  )
+  assert.deepEqual(casa.people[1].copies, ['foto-1'])
+  assert.deepEqual(casa.people[0].pulls, [{ number: 7, url: 'https://example.com/7' }])
+  assert.equal(altro.people[0].status, 'error')
+  assert.deepEqual([casa.people[1].provider, casa.people[1].model, casa.people[1].effort], ['Claude', 'modello-1', 'high'])
+  // il giro dopo usa quello che ha già letto e dice le stesse cose
+  const again = await registry.read()
+  assert.deepEqual({ ...again, ms: 0 }, { ...raw, ms: 0 })
+  // il messaggio programmato e la notifica non sono scritti a mano; la consegna di uno sconosciuto non conta
+  assert.deepEqual(
+    casa.events.map(e => [e.type, e.from ?? null, e.to ?? null]),
+    [
+      ['message', null, 'casa'],
+      ['task', null, 'casa'],
+      ['delivery', 'prove', 'casa'],
+      ['send', 'casa', 'foto'],
+      ['reply', 'casa', null],
+      ['task', null, 'foto'],
+    ],
+  )
+  assert.deepEqual(
+    casa.due.map(e => [e.id, e.task, e.to]),
+    [['m-m7', 'giro', 'foto']],
+  )
+  // le automazioni: sul piano della loro conversazione, o in portineria
+  assert.deepEqual(
+    casa.tasks.map(t => [t.id, t.enabled, t.next, t.schedule.type]),
+    [
+      ['giro', true, NOW + 600000, 'interval'],
+      ['fermo', false, null, 'fixed_time'],
+    ],
+  )
+  assert.deepEqual(casa.tasks[1].schedule.days, [1, 2])
+  assert.deepEqual(
+    tower.lodge.map(t => [t.id, t.closed, t.project]),
+    [
+      ['sola', false, 'progetto'],
+      ['chiusa', true, 'progetto'],
+    ],
+  )
+  assert.equal(tower.boss, 'casa')
+  assert.deepEqual([tower.closed, tower.floors.some(f => f.name.startsWith('Chiuso')), 'free' in tower], [5, false, false])
+})
+
+test('registro con uno schema diverso o assente: un errore, non un blocco', { skip: NO_PYTHON }, async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-')),
+    file = path.join(folder, 'altro.sqlite').replaceAll('\\', '/')
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 }))
+  execFileSync(PYTHON, [
+    '-c',
+    "import sqlite3,sys; d=sqlite3.connect(sys.argv[1]); d.execute('PRAGMA journal_mode=WAL'); d.execute('create table x(y)'); d.commit(); d.close()",
+    file,
+  ])
+  const plain = `${file}-senza-wal`,
+    text = `${file}-testo`
+  execFileSync(PYTHON, [
+    '-c',
+    "import sqlite3,sys; d=sqlite3.connect(sys.argv[1]); d.execute('create table x(y)'); d.commit()",
+    plain,
+  ])
+  fs.writeFileSync(text, 'non è un database, ma è più lungo di venti byte')
+  // ogni causa ha il suo nome, così la pagina può dire che cosa fare
+  for (const [python, database, error] of [
+    [PYTHON, file, 'format'],
+    [PYTHON, text, 'format'],
+    [PYTHON, plain, 'journal'],
+    [PYTHON, `${file}-manca`, 'missing'],
+    ['python-che-non-esiste', file, 'python'],
+  ]) {
+    const r = new Registry(python, path.join(HERE, 'registry.py'), database),
+      out = await r.read()
+    assert.equal(out.error, error, database)
+    // un file aperto non si può cancellare: si aspetta che chi legge sia uscito
+    const gone = new Promise(done => (r.child ? r.child.once('exit', done) : done()))
+    r.stop()
+    await gone
+  }
+  assert.ok(!fs.existsSync(`${file}-manca`))
+})
+
+test('residuo degli abbonamenti: solo i campi previsti', () => {
+  const text = JSON.stringify({
+    auth: { email: SECRET, token: SECRET },
+    displayName: 'Due',
+    accentColor: '#54115d',
+    usageLimits: {
+      checkedAt: ago(60),
+      resetCredits: SECRET,
+      windows: [
+        { label: 'Session', windowDurationMins: 300, usedPercent: 12.4, resetsAt: ago(-60), altro: SECRET },
+        { label: 'rotta' },
+      ],
+    },
+  })
+  const l = limitsOf(text, 'claudeAgent_2', NOW)
+  assert.deepEqual(l, {
+    instance: 'claudeAgent_2',
+    provider: 'Claude',
+    account: 'Due',
+    color: '#54115d',
+    checkedAt: NOW - 60000,
+    windows: [{ label: 'Session', minutes: 300, left: 88, resetsAt: NOW + 60000 }],
+    stale: false,
+  })
+  assert.equal(limitsOf(text, 'x', NOW + 31 * 60000).stale, true)
+  assert.equal(limitsOf('{}', 'codex', NOW).stale, true)
+  // il mese non dichiara la durata: si conta quello di calendario, anche corto
+  const month = resetsAt =>
+    limitsOf(
+      JSON.stringify({ usageLimits: { checkedAt: ago(1), windows: [{ label: 'Monthly', usedPercent: 42, resetsAt }] } }),
+      'opencode',
+      NOW,
+    ).windows[0]
+  assert.deepEqual(
+    ['2027-01-20T14:00:00Z', '2027-03-31T00:00:00Z'].map(d => [month(d).minutes, month(d).length / 1440]),
+    [
+      [43200, 31],
+      [43200, 31],
+    ],
+  )
+  // un colore scritto male non arriva mai nella pagina
+  assert.equal(limitsOf('{"accentColor":"red;x:url(y)"}', 'codex', NOW).color, null)
+  assert.equal(limitsOf('{"usageLim', 'codex', NOW), undefined)
+})
+
+test('agenti nuovi: abbinati da soli solo quando è uno solo', () => {
+  const p = (name, role, parent, copies, what = '') => ({ id: name, name, role, parent, copies, what })
+  const team = [
+    p('Regia', 'lead', null, []),
+    p('Agente editor foto', 'main', 'Regia', ['foto-1']),
+    p('Agente documenti e video', 'main', 'Regia', []),
+    p('Esportazione', 'helper', 'Agente documenti e video', ['video-1'], 'esportazione video'),
+    p('Importazione', 'helper', 'Agente documenti e video', ['progetti-1'], 'apre i progetti di altri editor'),
+    p('Agente sicurezza', 'main', 'Regia', ['sicura-1']),
+  ]
+  const t = (id, title, parent, more) => ({
+    id,
+    title,
+    parent,
+    root: 'casa',
+    relation: parent && 'subagent',
+    pulls: [],
+    branch: 'main',
+    folder: null,
+    ...more,
+  })
+  const match = (threads, more) =>
+    Object.fromEntries(
+      [...matchThreads({ threads: [t('casa', 'Casa', null), ...threads] }, { settings: { main: 'casa' }, team, ...more })].map(
+        ([k, v]) => [k, v.name ?? v.copies[0]],
+      ),
+    )
+  assert.deepEqual(
+    match([
+      t('a', 'Casa 1: editor di foto', 'casa'),
+      t('b', 'Casa 1: prove, documenti e video', 'casa'),
+      t('c', 'Casa: «Salva come…» per i video', 'b'),
+      t('d', 'Casa: aprire i progetti di altri editor video', 'b'),
+      t('e', 'Casa: tutt’altro', 'casa'),
+      t('f', 'Sicurezza: resto della revisione', 'casa'),
+    ]),
+    { a: 'Agente editor foto', b: 'Agente documenti e video', c: 'Esportazione', d: 'Importazione', f: 'Agente sicurezza' },
+  )
+  // il nome del progetto non conta come somiglianza
+  assert.deepEqual(
+    [
+      ...matchThreads(
+        { threads: [t('casa', 'Casa', null), t('a', 'Sicurezza: tutt’altro', 'casa')] },
+        { settings: { main: 'casa', floors: { casa: 'Sicurezza' } }, team },
+      ),
+    ],
+    [],
+  )
+  // due con lo stesso titolo: nessuno dei due
+  assert.deepEqual(match([t('a', 'Casa: editor di foto', 'casa'), t('b', 'Casa: foto e disegni', 'casa')]), {})
+  // cartella, ramo e PR valgono più del titolo; una cartella sconosciuta si lega lo stesso
+  const branches = new Map([
+    ['ramo-sicuro', 'sicura-1'],
+    ['ramo-nuovo', 'nuova-1'],
+  ])
+  assert.deepEqual(
+    match(
+      [
+        t('a', 'Casa: editor di foto', 'casa', { folder: 'D:\\x\\sicura-1' }),
+        t('b', 'Casa: boh', 'casa', { pulls: [{ number: 5 }] }),
+      ],
+      { branches, pulls: [{ number: 5, branch: 'ramo-nuovo' }] },
+    ),
+    { a: 'Agente sicurezza', b: 'nuova-1' },
+  )
+})
+
+test('fornitore e abbonamento', () => {
+  assert.deepEqual(providerOf('claudeAgent_2', { claudeAgent_2: { name: 'Due', color: '#112233' } }), {
+    instance: 'claudeAgent_2',
+    provider: 'Claude',
+    account: 'Due',
+    color: '#112233',
+  })
+  assert.deepEqual(providerOf('claudeAgent_x'), { instance: 'claudeAgent_x', provider: 'Claude', account: 'x', color: null })
+  assert.equal(providerOf('codex', { codex: { name: 'Codex' } }).account, '')
+  assert.deepEqual([providerOf('codex').provider, providerOf('nuovo').provider], ['Codex', 'nuovo'])
+})
+
+test('titoli, codici e operazioni', () => {
+  assert.equal(shortTitle('Progetto 1.2: editor di foto'), 'Editor di foto')
+  assert.equal(shortTitle('Prova del tablet'), 'Prova del tablet')
+  assert.equal(shortId('thread:delegated-task:command%3Amcp%3Aabc%3Adelegate-task%3Axyz-1'), 'xyz-1')
+  assert.deepEqual(
+    [
+      { type: 'command_execution' },
+      { type: 'dynamic_tool', tool: 'Read' },
+      { type: 'dynamic_tool', tool: 'mcp__t3-code__t3_background_wait' },
+      { type: 'dynamic_tool', tool: 'mcp__altro__cosa' },
+      { type: 'reasoning' },
+      null,
+    ].map(operationOf),
+    ['command', 'read', 'wait', 'tool', 'think', 'think'],
+  )
+})
+
+/** Esegue qualche riga di Python con registry.py già importato e `path` come percorso. */
+const python = (code, file) =>
+  execFileSync(
+    PYTHON,
+    ['-c', `import sys; sys.path.insert(0, sys.argv[1]); import registry, json; path = sys.argv[2]\n${code}`, HERE, file],
+    { encoding: 'utf8', env: { ...process.env, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' } },
+  ).trim()
+
+test('nel registro non si può scrivere, nemmeno volendo', { skip: NO_PYTHON }, t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-')),
+    file = path.join(folder, 'finto.sqlite')
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
+  fakeDatabase(file)
+  const tried = python(
+    `db = registry.connect(path)
+out = []
+for off in (False, True):
+    # le due difese valgono ognuna da sola: anche senza query_only resta il file aperto in sola lettura
+    if off: db.execute('PRAGMA query_only = 0')
+    for q in ("CREATE TABLE z(a)", "DELETE FROM scheduled_tasks", "UPDATE projection_projects SET title = 'x'"):
+        try: db.execute(q); out.append('scritto')
+        except registry.sqlite3.OperationalError as e: out.append('readonly' if 'readonly' in str(e) else str(e))
+print(json.dumps(out)); print(registry.connect(path).execute('PRAGMA query_only').fetchone()[0])`,
+    file,
+  ).split(/\r?\n/)
+  assert.deepEqual(JSON.parse(tried[0]), Array(6).fill('readonly'))
+  assert.equal(tried[1], '1')
+})
+
+test('una lettura troppo lunga si interrompe da sola', { skip: NO_PYTHON }, t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-')),
+    file = path.join(folder, 'finto.sqlite')
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
+  fakeDatabase(file)
+  const [limit, took, error] = JSON.parse(
+    python(
+      `registry.QUERIES['open'] = 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 60000000) SELECT count(*) FROM n'
+start = registry.time.perf_counter()
+try: registry.read(path); error = ''
+except registry.sqlite3.OperationalError as e: error = str(e)
+print(json.dumps([registry.LIMIT, registry.time.perf_counter() - start, error]))`,
+      file,
+    ),
+  )
+  assert.equal(error, 'interrupted')
+  assert.ok(limit <= 0.05, `limite di ${limit} secondi`)
+  assert.ok(took < 1, `${took} secondi`)
+})
+
+test('il percorso del registro può avere cancelletti, percentuali e spazi', { skip: NO_PYTHON }, async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-'))
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
+  for (const name of ['a#b', 'c%20d', 'e f', 'è & più']) {
+    const inside = path.join(folder, name),
+      file = path.join(inside, 'finto.sqlite')
+    fs.mkdirSync(inside)
+    fakeDatabase(file)
+    for (const p of [file, file.replaceAll('\\', '/')]) {
+      const r = new Registry(PYTHON, path.join(HERE, 'registry.py'), p),
+        out = await r.read(),
+        gone = new Promise(done => r.child.once('exit', done))
+      r.stop()
+      await gone
+      assert.ok(out.threads?.length, `${p}: ${out.error}`)
+    }
+  }
+  // nessun file nato per sbaglio da un percorso tagliato
+  assert.deepEqual(fs.readdirSync(folder).sort(), ['a#b', 'c%20d', 'e f', 'è & più'].sort())
+})

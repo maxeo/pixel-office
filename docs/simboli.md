@@ -1,0 +1,97 @@
+# Che cosa vuol dire ogni simbolo
+
+*[English](symbols.md)*
+
+A sinistra c'è il palazzo, con un piano per conversazione; a destra la stanza del piano scelto. Col mouse sopra, un oggetto si illumina. Con un clic si apre la sua scheda, che spiega tutto a parole. Il pulsante in alto «Chi lavora con chi» fa scendere lo schema degli agenti. Con Tab si apre un elenco delle stesse cose, per chi usa la tastiera.
+
+## Le persone
+
+| Segno | Significato |
+|---|---|
+| Omino coi capelli grigi nella stanza a destra | chi guida il piano. Il titolo (Direttore, Team leader, Coordinatore…) è fisso per ogni piano; un nome scritto in `workers.json` vince |
+| Omino con la corona | il capo: arriva quando scrivi tu, va via dopo la risposta |
+| Fattorino col berretto arancione | porta il compito di un'automazione; se l'agente è occupato, aspetta |
+| Omino uguale ma più piccolo, col «+» | lo stesso agente con un secondo lavoro |
+| Targhetta col bordo dorato | agente principale; senza bordo, un aiutante |
+| Cartellino di due lettere sulla scrivania | l'abbonamento che sta usando, col colore scelto in T3 |
+| Mano alzata e campanella gialla | aspetta una tua risposta |
+| «!» rosso | un errore ancora aperto |
+| Percentuale sopra la testa | avanzamento della build; «…» se non si sa |
+| Foglietto che vola | un messaggio fra due agenti |
+
+L'icona accanto alla testa dice che cosa sta facendo:
+
+| Icona | Significato |
+|---|---|
+| `>_` | esegue un comando |
+| matita | scrive un file |
+| libro aperto | legge |
+| lente | cerca |
+| nuvoletta | ragiona |
+| due omini | parla con un altro agente |
+| ingranaggio | usa un altro strumento |
+| clessidra | aspetta un risultato |
+| X | si è fermato per un errore |
+
+Le frasi in corsivo nei fumetti sono battute. Quelle in grassetto sono dati veri.
+
+## Questo PC
+
+![Un piano senza build](images/piano.png)
+
+Gli agenti lavorano su questo computer, quindi la sua zona c'è su ogni piano. L'armadio fa vedere il carico **di tutto il computer**, non solo di quel piano. Se in quel momento ci gira una build di un altro piano, la scheda lo dice, ma la build si vede solo sul suo.
+
+Gli altri computer, le scrivanie delle build, la coda e gli emulatori stanno solo sul piano scelto con `main`. Sugli altri piani le scrivanie sono degli agenti: davanti i principali, dietro gli aiutanti, e chi non ci sta nelle file appena sotto.
+
+## Le build
+
+![La scheda delle fasi](images/fasi.png)
+
+La striscia sopra la scrivania ha quattro icone: **preparazione** (ingranaggio), **codice** (parentesi), **pacchetto** (scatola), **prove** (spunta). Quella accesa è in corso. Le altre non vogliono dire «fatta» o «da fare»: non si sa.
+
+- **Armadio di ogni computer**: tre colonne di spie, cioè processore, memoria e scheda video. Il fumo esce quando è al massimo.
+- **Telefoni sul banco**: gli emulatori. Schermo chiaro se sta provando, azzurro se è libero, nero se si sta accendendo.
+- **Bacheca**: le ultime cose finite. Spunta: riuscita. X: fallita. Trattino: interrotta. «?»: esito non letto.
+- **In coda**: chi aspetta un posto.
+
+## Le PR
+
+Foglio verde con la spunta: controlli passati. Giallo coi puntini: in corso. Rosso con la X: falliti. Grigio: nessun controllo, o stato non letto. Sulla lavagna ce ne stanno quattro; «+2» vuol dire altre due, e il clic sulla lavagna le elenca tutte.
+
+## Gli abbonamenti
+
+![Il tabellone e la sua scheda](images/abbonamenti.png)
+
+Per ognuno, la barra di sopra è il limite di 5 ore e quella di sotto la settimana. Il numero è quanto resta. Chi ha anche un limite mensile ha una striscia lilla attaccata sotto.
+
+La **tacca bianca** è il tempo che manca all'azzeramento. Se la barra la supera va bene; il tratteggio è quello che manca per arrivarci.
+
+| Segno | Significato |
+|---|---|
+| ▲ verde | in linea |
+| ▬ giallo | poco sotto, entro 10 punti |
+| ▼ rosso | fuori linea o finito |
+
+Il segno segue il periodo messo peggio. Barra gialla sotto il 25%, rossa sotto il 10%.
+
+## Le automazioni
+
+![Il fattorino aspetta che l'agente si liberi](images/automazioni.png)
+
+L'agenda sulla parete elenca quelle della conversazione. Orologino verde: attiva, con l'ora in cui parte. Luna: in pausa. Bollo rosso: l'ultima volta è andata male. Quando una scatta, la campanella suona e la riga si illumina.
+
+## Il palazzo
+
+![Il palazzo](images/palazzo.png)
+
+Un piano per ogni conversazione aperta, raccolti per progetto. Il clic porta a quel piano. Di quelle chiuse c'è solo il numero, in basso.
+
+| Segno | Significato |
+|---|---|
+| Finestre accese | qualcuno lavora; le sagome sono gli agenti |
+| Ponteggio | piano nato da meno di dieci minuti |
+| Luna | conversazione rimandata |
+| Orologino accanto al nome | ha automazioni accese; rosso se una è andata male |
+| Omino con la corona | l'ultimo piano a cui hai scritto |
+| «?» giallo, «!» rosso | qualcuno ti aspetta; qualcuno è fermo per un errore |
+| Portineria | automazioni senza una conversazione aperta |

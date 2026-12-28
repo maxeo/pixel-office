@@ -1,0 +1,1067 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { buildTeam, changedPaths, lastCommit } from './team.mjs'
+import {
+  AT_COFFEE,
+  AT_REGIA,
+  COLS,
+  DELIVERY_SPOT,
+  ERRAND_SPOT,
+  HANDOVER,
+  DOOR,
+  GRID,
+  LOUNGE_SIZE,
+  PARTY,
+  SEATS,
+  STROLLS,
+  TILE,
+  frontOfPull,
+  frontOfSheet,
+  nearOf,
+  spotOf,
+  usePlan,
+  visitorOf,
+} from './office/plan.mjs'
+import { findPath } from './office/path.mjs'
+import { floorView, latestFloor, openProblems, peopleOf, placeBodies } from './office/scene.mjs'
+import { compareStates, operationsBetween, talkNews } from './office/events.mjs'
+import { BossScenes, variantOf } from './office/boss.mjs'
+import { Actor } from './office/actors.mjs'
+import { chipOf, contrast, paint } from './office/sprites.mjs'
+import { paceOf, timeLeft, worstPace } from './office/furniture.mjs'
+import { alarmOf, hourText, leftText, scheduleText, whenText } from './office/schedule.mjs'
+import { signBoxes } from './office/view.mjs'
+import { setLanguage, translate } from './lang/index.mjs'
+import { cardOf, phaseLabel, renderChart, renderList } from './office/overlay.mjs'
+import { renderTower } from './office/tower.mjs'
+import { looksOf } from './office/sprites.mjs'
+import * as cards from './cards.mjs'
+import { placeBubbles } from './office/bubbles.mjs'
+import { DEMO_LENGTH, demoState } from './office/demo.mjs'
+
+const TEAM = buildTeam({
+  regia: { who: 'Regia', what: 'coordina', lead: true },
+  photo: { who: 'Agente editor foto', what: 'disegno' },
+  'photo-export': { who: 'Agente editor foto', what: 'salvataggio' },
+  screens: { who: 'Agente Archivio', what: 'schermate', helper: 'Schermate' },
+})
+const NOW = 1e12
+const build = (copy, start, more) => ({ copy, start, text: 'prove', failed: 0, names: [], ...more })
+const phone = (port, more) => ({ port, copy: '', state: 'idle', start: 0, failed: 0, names: [], ...more })
+const makeState = ({ first = [], here = [], phones = [], ...more } = {}) => ({
+  now: NOW,
+  team: TEAM,
+  queue: [],
+  ending: [],
+  recent: [],
+  pulls: [],
+  merged: [],
+  pullsAge: 0,
+  activity: {},
+  computers: [
+    { id: 'first', builds: first, emulators: phones },
+    { id: 'second', builds: [], emulators: [] },
+    { id: 'here', builds: here, emulators: [] },
+  ],
+  ...more,
+})
+/** Una pagina finta che ricorda solo l'HTML scritto in ogni elemento. */
+function withPage(use) {
+  const pages = {},
+    node = id =>
+      new Proxy(
+        {
+          childNodes: [],
+          style: {},
+          dataset: {},
+          classList: { toggle() {} },
+          setAttribute() {},
+          append() {},
+          contains: () => false,
+          querySelectorAll: () => [],
+          getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }),
+        },
+        { get: (o, k) => (k in o ? o[k] : null), set: () => true },
+      )
+  const before = globalThis.document
+  globalThis.document = {
+    activeElement: null,
+    querySelectorAll: () => [],
+    getElementById: node,
+    createElement: name =>
+      name === 'template'
+        ? {
+            content: { childNodes: [], textContent: '' },
+            set innerHTML(html) {
+              this.html = html
+              made = html
+            },
+          }
+        : node(name),
+  }
+  let made = ''
+  const ids = globalThis.document.getElementById
+  globalThis.document.getElementById = id => {
+    if (made) {
+      pages[id] = made
+      made = ''
+    }
+    return ids(id)
+  }
+  try {
+    use()
+  } finally {
+    globalThis.document = before
+  }
+  return pages
+}
+const place = (state, before) => placeBodies(state, peopleOf(state), before)
+const body = (bodies, id) => bodies.find(b => b.id === id)
+const FOTO = 'agent:Agente editor foto'
+
+test('squadra: chi coordina, gli agenti e sotto i loro aiutanti', () => {
+  assert.deepEqual(
+    TEAM.map(p => [p.short, p.role]),
+    [
+      ['Regia', 'lead'],
+      ['Editor foto', 'main'],
+      ['Archivio', 'main'],
+      ['Schermate', 'helper'],
+    ],
+  )
+  assert.deepEqual(TEAM[1].copies, ['photo', 'photo-export'])
+  assert.equal(TEAM[3].parent, TEAM[2].id)
+  assert.deepEqual(
+    buildTeam({ a: { who: 'Agente dei suoni' }, b: null }).map(p => p.short),
+    ['Suoni'],
+  )
+})
+
+test('git: file cambiati e ultimo commit', () => {
+  assert.deepEqual(changedPaths(' M a b.kt\0R  nuovo.kt\0vecchio.kt\0?? x/\0'), ['a b.kt', 'nuovo.kt', 'x/'])
+  assert.equal(
+    lastCommit(
+      '0 1 A <a@b> 100 +0100\tcommit: Uno\n1 2 A <a@b> 200 +0100\tcommit (amend): Due\n2 3 A <a@b> 300 +0100\tcheckout: moving\n',
+    ),
+    200000,
+  )
+  assert.equal(lastCommit(null), null)
+})
+
+for (const main of [true, false])
+  test(`ogni posto si raggiunge dall’ascensore senza attraversare i mobili, piano ${main ? 'coi computer' : 'semplice'}`, t => {
+    usePlan(main)
+    t.after(() => usePlan(true))
+    const spots = [
+      ...(main ? ['first', 'second', 'here'] : []).flatMap(host =>
+        [0, 1, 2, 3, 4].map(index => spotOf({ area: 'desk', host, index })),
+      ),
+      ...(main ? [0, 1, 2, 3].map(index => spotOf({ area: 'phone', host: 'here', index, count: 4 })) : []),
+      ...[...Array(8).keys()].map(index => spotOf({ area: 'queue', index })),
+      ...Object.entries(SEATS).flatMap(([area, list]) => list.map((_, index) => spotOf({ area, index }))),
+      ...[...Array(LOUNGE_SIZE).keys()].map(index => spotOf({ area: 'lounge', index })),
+      spotOf({ area: 'lead' }),
+      AT_COFFEE,
+      AT_REGIA,
+      DELIVERY_SPOT,
+      ERRAND_SPOT,
+      HANDOVER,
+      ...STROLLS,
+      ...PARTY,
+      ...[...Array(4).keys()].map(frontOfPull),
+      ...(main ? [...Array(16).keys()].map(frontOfSheet) : []),
+    ]
+    spots.push(...spots.flatMap(s => [nearOf(s), nearOf(s, 'right')]))
+    for (const spot of spots) {
+      const where = JSON.stringify(spot)
+      assert.equal(GRID[Math.floor(spot.y / TILE) * COLS + Math.floor(spot.x / TILE)], 0, `occupato: ${where}`)
+      const path = findPath(DOOR, spot)
+      assert.ok(path?.length, `irraggiungibile: ${where}`)
+      let p = DOOR
+      for (const q of path) {
+        assert.ok(p.x === q.x || p.y === q.y, 'solo tratti dritti')
+        const steps = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y))
+        for (let i = 0; i <= steps; i++)
+          assert.equal(
+            GRID[
+              Math.floor((p.y + ((q.y - p.y) * i) / steps) / TILE) * COLS + Math.floor((p.x + ((q.x - p.x) * i) / steps) / TILE)
+            ],
+            0,
+            `mobile attraversato verso ${where}`,
+          )
+        p = q
+      }
+      assert.deepEqual([p.x, p.y], [spot.x, spot.y])
+    }
+  })
+
+test('due build insieme: compare un aiutante, e chi resta non cambia posto', () => {
+  const one = place(makeState({ first: [build('photo', 1)] }))
+  assert.equal(body(one, FOTO).place.area, 'desk')
+  const two = place(makeState({ first: [build('photo-export', 2), build('photo', 1)] }), one)
+  assert.deepEqual(body(two, FOTO).place, body(one, FOTO).place)
+  const double = two.find(b => b.double)
+  assert.equal(double.person, FOTO)
+  assert.notEqual(double.place.index, body(two, FOTO).place.index)
+  // finisce la prima: la figura principale prende l'altra, l'aiutante se ne va
+  const last = place(makeState({ first: [build('photo-export', 2)] }), two)
+  assert.equal(last.filter(b => b.person === FOTO).length, 1)
+  assert.equal(body(last, FOTO).task.item.copy, 'photo-export')
+})
+
+test('posti: coda, telefoni, scrittura, chi segue e cartelle sconosciute', () => {
+  const s = makeState({
+    phones: [phone('1'), phone('2', { copy: 'screens', state: 'busy' })],
+    queue: [{ copy: 'nuova', text: 'x' }],
+    activity: { photo: { edited: NOW - 1000, committed: null } },
+  })
+  const b = place(s)
+  assert.deepEqual(body(b, 'copy:screens').place, { area: 'phone', host: 'first', index: 1, count: 2 })
+  assert.equal(body(b, 'copy:nuova').place.area, 'queue')
+  assert.equal(peopleOf(s).at(-1).short, 'nuova')
+  assert.deepEqual(
+    [body(b, FOTO).work, body(b, 'agent:Agente Archivio').work, body(b, 'agent:Regia').work],
+    ['writing', 'follow', 'lead'],
+  )
+  assert.equal(body(place(makeState()), FOTO).work, 'idle')
+})
+
+test('eventi fra due stati', () => {
+  const pull = (number, more) => ({ number, copy: 'photo', ok: 0, failed: 0, pending: 2, ...more })
+  const a = makeState({ first: [build('photo', 1)], pulls: [pull(1), pull(2)] })
+  assert.deepEqual(compareStates(null, a), [])
+  assert.deepEqual(compareStates(a, a), [])
+  const done = { kind: 'build', host: 'first', copy: 'screens', start: 5, end: NOW - 1000, result: 'ok' }
+  const b = makeState({
+    first: [build('photo', 1, { failed: 1, names: ['T.a'] })],
+    recent: [done, { ...done, start: 6, end: NOW - 1e6 }],
+    pulls: [pull(2, { ok: 2, pending: 0 }), pull(3)],
+    merged: [{ number: 1, at: NOW }],
+  })
+  assert.deepEqual(
+    compareStates(a, b).map(e => e.type),
+    ['testFailed', 'finished', 'checksPassed', 'pullOpened', 'pullMerged'],
+  )
+  assert.deepEqual(compareStates(a, b)[0].names, ['T.a'])
+  // una PR chiusa senza unirla non fa festa
+  assert.deepEqual(compareStates(a, makeState({ first: [build('photo', 1)], pulls: [pull(2)] })), [])
+})
+
+test('partenze, traguardi e commit', () => {
+  const at = (percent, unit = 'steps') => makeState({ first: [build('photo', 1, { percent, unit })] })
+  const types = (a, b) => compareStates(a, b).map(e => e.type + (e.mark ?? ''))
+  assert.deepEqual(types(at(48), at(51)), ['progress50'])
+  assert.deepEqual(types(at(20), at(92)), ['progress90'])
+  assert.deepEqual(types(at(51), at(60)), [])
+  assert.deepEqual(types(at(null), at(30)), [])
+  // dai passi alle prove: la percentuale misura un'altra cosa
+  assert.deepEqual(types(at(20), at(60, 'tests')), [])
+  assert.deepEqual(types(makeState(), makeState({ first: [build('photo', NOW - 2000)] })), ['started'])
+  assert.deepEqual(
+    types(makeState({ activity: { photo: { committed: 5 } } }), makeState({ activity: { photo: { committed: NOW - 1000 } } })),
+    ['committed'],
+  )
+})
+
+test('piccole operazioni: file scritti e prove finite', () => {
+  const at = (tests, a) => makeState({ first: [build('photo', 1, { tests })], activity: { photo: a } })
+  const seen = operationsBetween(at(0, { edited: 5, changed: 2 }), at(0, { edited: 9, changed: 5 }))
+  assert.deepEqual(
+    seen.map(o => [o.kind, o.n]),
+    [['files', 3]],
+  )
+  assert.deepEqual(
+    operationsBetween(at(3, {}), at(7, {})).map(o => [o.kind, o.n]),
+    [['tests', 4]],
+  )
+  assert.deepEqual(operationsBetween(null, at(0, {})), [])
+})
+
+test('zona del caffè piena: chi è libero resta al suo tavolo', () => {
+  const team = buildTeam(Object.fromEntries([...Array(9).keys()].map(i => [`c${i}`, { who: `Agente ${i}`, what: '' }])))
+  const areas = place(makeState({ team })).map(b => b.place)
+  assert.equal(areas.filter(p => p.area === 'lounge').length, LOUNGE_SIZE)
+  assert.equal(new Set(areas.map(p => `${p.area}${p.index}`)).size, 9)
+})
+
+test('da chi sta a una scrivania si può andare a parlare', () => {
+  for (const place of [
+    { area: 'desk', host: 'first', index: 0 },
+    { area: 'desk', host: 'here', index: 1 },
+    { area: 'big', index: 2 },
+    { area: 'small', index: 4 },
+  ]) {
+    const spot = visitorOf(spotOf(place))
+    assert.equal(GRID[Math.floor(spot.y / TILE) * COLS + Math.floor(spot.x / TILE)], 0)
+    assert.ok(findPath(DOOR, spot)?.length)
+  }
+  assert.equal(visitorOf(spotOf({ area: 'queue', index: 0 })), null)
+})
+
+test('un errore resta aperto finché la stessa cartella non finisce bene', () => {
+  const x = (result, end, more) => ({ kind: 'build', copy: 'photo', text: 't', names: ['T.a'], failed: 1, result, end, ...more })
+  const open = recent => {
+    const s = makeState({ recent })
+    return [...openProblems(s, peopleOf(s)).keys()]
+  }
+  assert.deepEqual(open([x('failed', 1)]), [`person:${FOTO}`])
+  assert.deepEqual(open([x('aborted', 3), x('failed', 2)]), [`person:${FOTO}`])
+  assert.deepEqual(open([x('ok', 3), x('failed', 2)]), [])
+  assert.deepEqual(open([x('failed', 1, { kind: 'run', copy: '', port: '5690' })]), ['phone:5690'])
+})
+
+test('i fumetti non si coprono e restano nella finestra', () => {
+  const bounds = { x: 0, y: 0, w: 1280, h: 600 }
+  const items = [
+    [60, 90],
+    [70, 95],
+    [90, 90],
+    [1270, 20],
+    [1260, 30],
+    [640, 300],
+    [640, 300],
+  ].map(([x, y]) => ({ x, y, w: 200, h: 54 }))
+  const out = placeBubbles(items, bounds)
+  out.forEach((a, i) => {
+    assert.ok(a && a.x >= 0 && a.y >= 0 && a.x + 200 <= 1280 && a.y + 54 <= 600)
+    out.slice(i + 1).forEach(b => assert.ok(a.x + 200 <= b.x || b.x + 200 <= a.x || a.y + 54 <= b.y || b.y + 54 <= a.y))
+  })
+})
+
+test('un fumetto si scansa dal volto vicino', () => {
+  const head = { x: 300, y: 200, w: 40, h: 40 }
+  const [b] = placeBubbles([{ x: 280, y: 250, w: 200, h: 54 }], { x: 0, y: 0, w: 1280, h: 600 }, [head])
+  assert.ok(b.x + 200 <= 300 || b.x >= 340 || b.y + 54 <= 200 || b.y >= 240)
+})
+
+test('la dimostrazione passa da tutte le situazioni', () => {
+  const seen = new Set(),
+    works = new Set()
+  let before = null,
+    bodies = [],
+    doubles = 0
+  for (let t = 0; t < DEMO_LENGTH; t++) {
+    const made = demoState(t, NOW),
+      raw = made && translate(made)
+    if (!raw) {
+      seen.add('silenzio')
+      continue
+    }
+    const s = floorView(raw, 'demo-casa')
+    for (const f of raw.tower.floors) placeBodies(floorView(raw, f.id), f.people)
+    for (const e of compareStates(before, s)) seen.add(e.type === 'finished' ? `finished ${e.item.result}` : e.type)
+    bodies = place(s, bodies)
+    for (const b of bodies) {
+      works.add(b.work)
+      doubles += b.double
+    }
+    const used = bodies.map(b => {
+      const p = spotOf(b.place)
+      return `${p.x},${p.y}`
+    })
+    assert.equal(new Set(used).size, used.length, `due omini nello stesso posto al secondo ${t}`)
+    before = s
+  }
+  for (const e of [
+    'silenzio',
+    'testFailed',
+    'started',
+    'progress',
+    'finished ok',
+    'finished failed',
+    'pullOpened',
+    'checksPassed',
+    'checksFailed',
+    'pullMerged',
+  ])
+    assert.ok(seen.has(e), e)
+  for (const w of ['build', 'test', 'result', 'queue', 'work', 'follow', 'idle', 'lead', 'answer', 'asks', 'waits', 'error'])
+    assert.ok(works.has(w), w)
+  assert.ok(doubles > 0)
+})
+
+test('gli omini camminano: mai un salto, mai dentro un mobile, e chi se ne va esce dalla porta', () => {
+  const a = new Actor('x', spotOf({ area: 'lounge', index: 0 }))
+  let hung = 0
+  const run = seconds => {
+    for (let i = 0; i < seconds * 30 && !a.gone; i++) {
+      const { x, y } = a
+      a.update(1 / 30)
+      assert.ok(Math.hypot(a.x - x, a.y - y) < 3, 'salto')
+      assert.equal(GRID[Math.floor(a.y / TILE) * COLS + Math.floor(a.x / TILE)], 0, `dentro un mobile: ${a.x},${a.y}`)
+    }
+  }
+  a.place(spotOf({ area: 'desk', host: 'here', index: 1 }))
+  run(4)
+  // cambia idea a metà strada, poi appende un foglio e torna
+  a.place(spotOf({ area: 'desk', host: 'first', index: 0 }))
+  a.act([
+    { go: frontOfSheet(3), hold: true },
+    { pose: 'tap', ms: 500, hold: null, run: () => hung++ },
+  ])
+  run(40)
+  assert.ok(a.settled && hung === 1)
+  assert.deepEqual(
+    [a.x, a.y],
+    [spotOf({ area: 'desk', host: 'first', index: 0 }).x, spotOf({ area: 'desk', host: 'first', index: 0 }).y],
+  )
+  // chi viene mandato via con un foglio in mano lo consegna lo stesso
+  a.act([{ go: frontOfSheet(3) }, { pose: 'tap', ms: 500, run: () => hung++ }])
+  a.leave()
+  assert.equal(hung, 2)
+  run(20)
+  assert.ok(a.gone)
+})
+
+/** Un palco finto: figure vere, disegno nessuno. */
+function makeStage() {
+  const lead = new Actor('lead', spotOf({ area: 'lead' })),
+    agent = new Actor('uno', spotOf({ area: 'big', index: 1 })),
+    log = []
+  let boss = null,
+    courier = null
+  const due = new Set()
+  const stage = {
+    lead: () => lead,
+    agent: id => ({ lead, uno: agent })[id] ?? null,
+    boss: () => boss,
+    answering: () => false,
+    enter: () => {
+      boss ??= new Actor('boss', DOOR)
+      boss.leaving = false
+      log.push('entra')
+      return boss
+    },
+    dots: a => log.push(`${a.id} parla`),
+    dotsOnPhone: () => log.push('voce al telefono'),
+    joke: (a, kind) => log.push(`${a.id} ${kind}`),
+    phone: s => s && log.push(s),
+    fly: () => log.push('vola'),
+    ring: () => log.push('sveglia'),
+    due: id => due.has(id),
+    courier: () => {
+      courier ??= new Actor('courier', DOOR)
+      courier.leaving = false
+      return courier
+    },
+  }
+  const scenes = new BossScenes(stage)
+  let t = 0
+  const run = s => {
+    for (let i = 0; i < s * 20; i++) {
+      t += 0.05
+      scenes.update(t)
+      for (const a of [lead, agent, boss, courier]) a?.update(0.05)
+      if (courier?.gone) {
+        courier = null
+        log.push('fattorino esce')
+      }
+      if (boss?.gone) {
+        boss = null
+        log.push('esce')
+      }
+    }
+  }
+  return { scenes, log, run, lead, agent, due, boss: () => boss, courier: () => courier }
+}
+const idOf = want => {
+  for (let n = 0; ; n++) if (Object.entries(want).every(([k, x]) => variantOf(`x${n}`)[k] === x)) return `x${n}`
+}
+
+test('capo di persona: entra, parla, aspetta, riceve il foglio ed esce', () => {
+  const s = makeStage()
+  s.scenes.add({ type: 'message', to: 'lead', id: idOf({ phone: false, after: 'stay' }) })
+  s.run(18)
+  assert.deepEqual(s.log, ['entra', 'boss parla'])
+  assert.deepEqual([s.boss().x, s.boss().y], [AT_REGIA.x, AT_REGIA.y])
+  // scrive ancora mentre è lì: resta e riparla
+  s.scenes.add({ type: 'message', to: 'lead', id: idOf({ phone: true }) })
+  s.run(7)
+  assert.equal(s.log.filter(x => x === 'boss parla').length, 2)
+  assert.ok(!s.log.includes('ring'))
+  s.scenes.add({ type: 'reply', from: 'lead', id: idOf({ coffee: true }) })
+  s.run(45)
+  assert.deepEqual(s.log.slice(-3), ['lead parla', 'boss bye', 'esce'])
+  assert.ok(s.lead.settled)
+})
+
+test('capo al telefono, e risposta quando non c’è più', () => {
+  const s = makeStage()
+  s.scenes.add({ type: 'message', to: 'lead', id: idOf({ phone: true }) })
+  s.run(12)
+  assert.deepEqual(s.log, ['ring', 'up', 'voce al telefono'])
+  s.scenes.add({ type: 'reply', from: 'lead', id: 'r' })
+  s.run(10)
+  assert.deepEqual(s.log.slice(3), ['up', 'lead parla'])
+  assert.equal(s.boss(), null)
+})
+
+test('se la risposta tarda il capo se ne va da solo; se riscrive mentre beve il caffè torna', () => {
+  const s = makeStage(),
+    coffee = idOf({ phone: false, after: 'coffee' })
+  s.scenes.add({ type: 'message', to: 'lead', id: coffee })
+  s.run(28)
+  assert.deepEqual([s.boss().x, s.boss().y], [AT_COFFEE.x, AT_COFFEE.y])
+  s.scenes.add({ type: 'message', to: 'lead', id: coffee })
+  s.run(28)
+  assert.equal(s.log.filter(x => x === 'boss parla').length, 2)
+  s.run(90)
+  assert.equal(s.boss(), null)
+})
+
+test('foglietto e consegna; chi non si conosce non muove nessuno', () => {
+  const s = makeStage()
+  s.scenes.add({ type: 'send', id: idOf({ walk: false }), from: 'lead', to: 'uno' })
+  s.scenes.add({ type: 'send', id: 'a', from: 'lead', to: 'ignoto' })
+  s.scenes.add({ type: 'delivery', id: 'b', from: 'uno', to: 'lead' })
+  s.run(45)
+  assert.deepEqual(s.log, ['vola', 'uno delivery'])
+  assert.ok(s.agent.settled && s.lead.settled)
+})
+
+test('automazione: suona, il fattorino aspetta chi è occupato, consegna ed esce; il capo non si muove', () => {
+  const s = makeStage()
+  s.due.add('t1')
+  s.scenes.add({ type: 'task', id: 't1', to: 'lead', task: 'x' })
+  s.run(30)
+  assert.deepEqual([s.log, s.scenes.waiting, s.courier().x, s.courier().y], [['sveglia'], true, ERRAND_SPOT.x, ERRAND_SPOT.y])
+  // mentre aspetta le altre scene vanno avanti
+  s.scenes.add({ type: 'send', id: idOf({ walk: false }), from: 'lead', to: 'uno' })
+  s.run(6)
+  s.due.clear()
+  s.run(25)
+  assert.deepEqual(s.log, ['sveglia', 'vola', 'courier errand', 'fattorino esce'])
+  assert.ok(s.boss() === null && s.lead.settled)
+})
+
+test('scheda delle fasi: spiega le icone, dice di chi è il lavoro e non inventa la fase', () => {
+  const item = {
+    ...build('photo', NOW - 240000),
+    who: 'Agente editor foto',
+    percent: 62,
+    unit: 'dei passi',
+    detail: 'prepara il pacchetto · 62 passi su 100',
+    phase: 'package',
+  }
+  const card = (more, kind = 'build') => {
+    const p = {
+      id: 'phase:x',
+      host: 'first',
+      phase: 'package',
+      sure: true,
+      person: FOTO,
+      task: { kind, item: kind === 'result' ? { ...item, end: NOW - 9000 } : item },
+      ...more,
+    }
+    return [
+      phaseLabel(p),
+      cardOf(
+        'phase:x',
+        {
+          state: { computers: [{ id: 'first', name: 'Portatile' }] },
+          people: TEAM,
+          bodies: [],
+          problems: new Map(),
+          phases: [p],
+        },
+        NOW,
+      ),
+    ]
+  }
+  const [label, html] = card()
+  assert.equal(label, 'Fase: pacchetto')
+  for (const text of [
+    'preparazione',
+    'codice',
+    'pacchetto',
+    'prove',
+    'in corso',
+    'Agente editor foto',
+    'su Portatile',
+    '62% dei passi',
+    'da 4 min',
+  ])
+    assert.ok(html.includes(text), text)
+  assert.deepEqual([html.match(/class="now"/g).length, html.match(/<svg/g).length], [1, 4])
+  assert.equal(card({ sure: false })[0], 'Ultima fase letta: pacchetto')
+  for (const [name, page] of [card({ phase: null, sure: false }), card({ sure: false }, 'result')])
+    assert.ok(!page.includes('class="now"') && /non riconosciuta|aspetta l’esito/.test(name), name)
+  assert.equal(cardOf('phase:sparita', { state: {}, phases: [] }, NOW), null)
+})
+
+test('il clic sull’icona accanto alla testa vale per la persona', () => {
+  const a = new Actor('uno', spotOf({ area: 'big', index: 1 })),
+    b = more => ({ person: 'uno', work: 'work', operation: 'read', ...more })
+  assert.equal(signBoxes(a, b(), new Map()).length, 1)
+  assert.equal(signBoxes(a, b({ work: 'idle' }), new Map()).length, 0)
+  assert.equal(signBoxes(a, b({ work: 'error' }), new Map([['person:uno', {}]])).length, 2)
+})
+
+test('automazioni in parole', () => {
+  const now = new Date(2026, 11, 27, 23, 50).getTime(),
+    at = (...d) => new Date(2026, 11, ...d).getTime()
+  const say = s => scheduleText(s, now),
+    every = minutes => say({ type: 'interval', every: minutes * 60000 }),
+    daily = (time, days) => say({ type: 'fixed_time', time, days })
+  assert.deepEqual([1, 45, 60, 120, 90, 1440, 0].map(every), [
+    'ogni minuto',
+    'ogni 45 minuti',
+    'ogni ora',
+    'ogni 2 ore',
+    'ogni 1 ora e 30 minuti',
+    'ogni giorno',
+    'non si sa ogni quanto',
+  ])
+  assert.deepEqual(
+    [daily('09:00'), daily('01:05', [1, 2, 3, 4, 5]), daily('7:30', [0, 6]), daily(null)],
+    ['ogni giorno alle 9:00', 'dal lunedì al venerdì all’1:05', 'ogni sabato e domenica alle 7:30', 'non si sa quando'],
+  )
+  assert.deepEqual(
+    [say({ type: 'once', runAt: at(28, 7) }), say({ type: 'webhook' }), say({ type: 'nuovo' })],
+    ['una volta, domani alle 7:00', 'quando arriva una chiamata', 'non si sa quando'],
+  )
+  assert.deepEqual([whenText(at(27, 9, 5), now), whenText(at(35, 9), now)], ['oggi alle 9:05', 'il 4 gennaio alle 9:00'])
+  assert.deepEqual([0, 30e3, 43 * 60e3, 65 * 60e3, 50 * 3600e3].map(leftText), ['ora', '1 min', '43 min', '1 h 5', '2 g'])
+  assert.deepEqual(
+    [at(28, 0, 38), at(29, 23), null].map(next => hourText({ next }, now)),
+    ['0:38', 'mar', '-:--'],
+  )
+  assert.deepEqual(
+    alarmOf([
+      { enabled: true, next: 9, result: 'succeeded' },
+      { enabled: true, next: 5, result: 'never' },
+      { enabled: false, next: null, result: 'failed' },
+    ]),
+    { on: 2, paused: 1, next: 5, bad: false },
+  )
+})
+
+test('conversazione: all’apertura solo gli ultimi secondi, poi solo le novità', () => {
+  const talk = (...events) => ({ now: NOW, talk: { awaiting: null, events: events.map(([id, ago]) => ({ id, at: NOW - ago })) } })
+  const ids = (a, b) => talkNews(a, b).map(e => e.id)
+  assert.deepEqual(ids(null, talk(['a', 60000], ['b', 5000])), ['b'])
+  assert.deepEqual(ids(talk(['a', 60000]), talk(['a', 60000], ['b', 50000])), ['b'])
+  assert.deepEqual(ids(talk(), { now: NOW, talk: null }), [])
+})
+
+test('un messaggio scritto a un agente: il capo va da lui, non dalla Regia', () => {
+  const s = makeStage()
+  s.scenes.add({ type: 'message', to: 'uno', id: idOf({ phone: true, after: 'stay' }) })
+  s.run(16)
+  const near = nearOf(s.agent.spot)
+  assert.deepEqual([s.boss().x, s.boss().y], [near.x, near.y])
+  s.scenes.add({ type: 'reply', from: 'uno', id: idOf({ coffee: false }) })
+  s.run(6)
+  assert.ok(s.log.includes('uno parla'))
+  // passa a un altro piano: prende l'ascensore
+  s.scenes.called()
+  s.run(30)
+  assert.equal(s.boss(), null)
+})
+
+const agent = (id, status, more) => ({
+  id,
+  name: id,
+  short: id,
+  role: 'main',
+  parent: 'capo',
+  copies: [],
+  status,
+  operation: null,
+  awaiting: null,
+  pulls: [],
+  ...more,
+})
+test('stato vero: ognuno al suo posto secondo il registro', () => {
+  const team = [
+    agent('capo', 'works', { role: 'lead', parent: null, awaiting: 1 }),
+    agent('a', 'works', { operation: 'write' }),
+    agent('b', 'asks'),
+    agent('c', 'agents'),
+    agent('d', 'waits'),
+    agent('e', 'done'),
+    agent('f', 'error'),
+  ]
+  const s = makeState({ team }),
+    b = place(s)
+  assert.deepEqual(
+    b.map(x => [x.work, x.place.area]),
+    [
+      ['answer', 'lead'],
+      ['work', 'big'],
+      ['asks', 'big'],
+      ['follow', 'big'],
+      ['waits', 'big'],
+      ['idle', 'lounge'],
+      ['error', 'big'],
+    ],
+  )
+  assert.deepEqual([b[1].operation, b[2].asks], ['write', true])
+  assert.ok(openProblems(s, team).get('person:f').turn)
+})
+
+test('piani: quello coi computer ha tutto, gli altri solo le loro persone; una cartella senza agente prende il nome da workers.json', () => {
+  const floor = (id, at, more) => ({
+    id,
+    at,
+    created: at,
+    main: false,
+    settled: false,
+    people: [agent('capo', 'done', { role: 'lead', pulls: [{ number: 3, url: 'x' }] })],
+    events: [],
+    ...more,
+  })
+  const raw = makeState({ first: [build('photo', 1)], tower: { floors: [floor('casa', 5, { main: true }), floor('altro', 9)] } })
+  assert.equal(latestFloor(raw.tower), 'altro')
+  assert.deepEqual(
+    peopleOf(floorView(raw, 'casa')).map(p => p.name),
+    ['capo', 'Agente editor foto'],
+  )
+  const other = floorView(raw, 'altro')
+  assert.deepEqual([other.computers.map(c => c.id), other.pulls.map(p => p.number), peopleOf(other).length], [['here'], [3], 1])
+  assert.deepEqual(placeBodies(floorView({ ...raw, tower: { floors: [] } }, 'casa'), []), [])
+  assert.equal(floorView({ ...raw, tower: { floors: [] } }, 'casa').floor.settled, true)
+  assert.equal(floorView(raw, 'sparito').floor.id, 'casa')
+  // senza registro resta la squadra di workers.json
+  assert.deepEqual(peopleOf(floorView({ ...raw, tower: null }, 'altro')).length, TEAM.length)
+})
+
+test('chi va a trovare qualcuno gli sta accanto senza coprire né lui, né i vicini, né le targhette', () => {
+  for (const main of [true, false]) {
+    usePlan(main)
+    for (const [area, { length: n }] of Object.entries(SEATS))
+      for (let i = 0; i < n; i++) {
+        const v = visitorOf(spotOf({ area, index: i }))
+        for (let k = 0; k < n; k++) {
+          const s = spotOf({ area, index: k })
+          assert.ok(s.y !== spotOf({ area, index: i }).y || Math.abs(s.x - v.x) >= 20, `${area} ${i} e ${k}`)
+          assert.ok(s.y !== spotOf({ area, index: i }).y || v.y < s.desk.y + 4)
+        }
+      }
+  }
+  usePlan(true)
+})
+
+test('targhette degli abbonamenti: sempre leggibili, con qualunque colore', () => {
+  for (let i = 0; i < 4096; i++) {
+    const color = `#${[i >> 8, (i >> 4) & 15, i & 15].map(v => v.toString(16).repeat(2)).join('')}`,
+      c = chipOf({ provider: 'Claude', account: 'Prova', color })
+    assert.ok(contrast(c.back, c.ink) >= 4.5, color)
+  }
+  assert.deepEqual(
+    [
+      chipOf({ provider: 'Codex', account: '', color: null }).text,
+      chipOf({ provider: 'Claude', account: 'studio', color: null }).text,
+      chipOf({}),
+    ],
+    ['CO', 'ST', null],
+  )
+})
+
+test('tacca del tempo: quanto manca all’azzeramento, in percentuale', () => {
+  const w = { minutes: 300, resetsAt: NOW + 60 * 60000 }
+  assert.equal(timeLeft(w, NOW), 20)
+  assert.deepEqual(
+    [60, 20, 12, 5, 0].map(left => paceOf({ ...w, left }, NOW)),
+    ['on', 'on', 'near', 'off', 'off'],
+  )
+  assert.deepEqual([paceOf(undefined, NOW), paceOf({ minutes: 0, left: 50, resetsAt: NOW }, NOW)], [null, null])
+  assert.deepEqual(
+    [false, true].map(stale =>
+      worstPace(
+        {
+          stale,
+          windows: [
+            { ...w, left: 60 },
+            { ...w, left: 12 },
+          ],
+        },
+        NOW,
+      ),
+    ),
+    ['near', null],
+  )
+  assert.deepEqual(
+    [timeLeft(w, NOW + 1e9), timeLeft({ minutes: 0, resetsAt: NOW }, NOW), timeLeft(undefined, NOW)],
+    [0, null, null],
+  )
+})
+
+test('di spalle le cose in mano non si disegnano sulla schiena', () => {
+  const look = {
+    id: 'x',
+    shirt: '#3fa7d6',
+    hair: '#20202a',
+    skin: '#f2c9a5',
+    pants: '#36485e',
+    style: 'short',
+    accessory: '',
+    accent: '#8fdc86',
+  }
+  const PROPS = { drink: '#e8efed', sheet: '#eef4f2', board: '#a8783f', notes: '#a8783f', phone: '#c9574d' }
+  for (const [pose, color] of Object.entries(PROPS))
+    for (const small of [false, true])
+      for (const frame of [0, 1, 2, 3]) {
+        const has = (dir, c) => paint(look, { pose, dir, frame, small }).some(r => r.includes(c))
+        assert.ok(!has('up', color), `${pose} di spalle`)
+        for (const dir of ['down', 'left', 'right']) assert.ok(has(dir, color), `${pose} ${dir}`)
+      }
+  // niente mani sulla schiena: il corpo va dalla colonna 7 alla 16
+  for (const pose of [
+    'stand',
+    'walk',
+    'type',
+    'tap',
+    'drink',
+    'sheet',
+    'board',
+    'notes',
+    'phone',
+    'think',
+    'wave',
+    'talk',
+    'cheer',
+    'nod',
+  ])
+    for (const frame of [0, 1])
+      assert.ok(
+        !paint(look, { pose, dir: 'up', frame })
+          .slice(17, 24)
+          .some(r => r.slice(7, 17).includes(look.skin)),
+        `mano di ${pose}`,
+      )
+})
+
+test('al banco del caffè si prende la tazza di spalle e si beve girati verso di noi', () => {
+  const a = new Actor('x', AT_COFFEE),
+    seen = new Set()
+  a.clock = 0
+  for (let i = 0; i < 160; i++) {
+    const l = a.look('idle', false)
+    seen.add(`${l.pose} ${l.dir}`)
+    a.update(0.1)
+  }
+  assert.deepEqual([...seen], ['tap up', 'drink down'])
+  assert.deepEqual(a.look('boss', true), { pose: 'drink', dir: 'down', frame: 0 })
+})
+
+test('i testi che arrivano da fuori non diventano mai HTML, e i link sono solo https', () => {
+  const BAD = '"><img src=x onerror=alert(1)>\'&',
+    links = [
+      'javascript:alert(1)',
+      'http://sito.example/1',
+      'data:text/html,x',
+      ` https://sito.example`,
+      `https://sito.example/"onmouseover="alert(1)`,
+    ]
+  const item = {
+    copy: BAD,
+    who: BAD,
+    what: BAD,
+    text: BAD,
+    detail: BAD,
+    unit: BAD,
+    note: BAD,
+    percent: 40,
+    start: NOW,
+    end: NOW,
+    since: NOW,
+    failed: 2,
+    names: [BAD],
+    port: BAD,
+    state: 'busy',
+    age: 0,
+    kind: 'build',
+    result: 'failed',
+    where: BAD,
+    tests: 1,
+  }
+  const task = {
+    id: 't',
+    title: BAD,
+    short: BAD,
+    project: BAD,
+    enabled: true,
+    next: NOW + 1e6,
+    last: NOW,
+    result: BAD,
+    runs: 2,
+    schedule: { type: BAD, time: BAD, days: [BAD] },
+  }
+  for (const url of links) {
+    const pull = { number: 7, title: BAD, branch: BAD, url, ok: 1, pending: 0, failed: 0 }
+    const p = {
+      id: 'x',
+      name: BAD,
+      short: BAD,
+      what: BAD,
+      title: BAD,
+      role: 'main',
+      parent: null,
+      copies: [BAD],
+      status: 'works',
+      operation: 'read',
+      since: NOW,
+      last: NOW,
+      awaiting: NOW,
+      provider: BAD,
+      account: BAD,
+      instance: 'i',
+      color: null,
+      model: BAD,
+      effort: BAD,
+      pulls: [pull],
+    }
+    const state = {
+      now: NOW,
+      late: [{ name: BAD, age: 1 }],
+      queue: [item],
+      recent: [item],
+      buildCount: 1,
+      emulatorCount: 1,
+      dataAt: NOW,
+      pulls: [pull, { ...pull, bare: true, number: 8 }],
+      pullsAge: 0,
+      activity: { [BAD]: { edited: NOW, changed: 1, committed: NOW } },
+      limits: [
+        {
+          instance: 'i',
+          provider: BAD,
+          account: BAD,
+          color: null,
+          windows: [{ label: BAD, minutes: 1, left: 5, resetsAt: NOW + 1 }],
+        },
+      ],
+      floor: { tasks: [task] },
+      talk: { events: [] },
+      computers: [
+        { id: 'first', name: BAD, load: 1, memory: null, gpu: null, age: 0, free: 1, builds: [item], emulators: [item] },
+      ],
+    }
+    const scene = {
+      state,
+      people: [p],
+      bodies: [{ id: 'x', person: 'x', work: 'build', task: { kind: 'build', host: 'first', item } }],
+      problems: new Map([['person:x', { text: BAD, names: [BAD], failed: 1 }]]),
+      phases: [{ id: 'phase:1', host: 'first', person: 'x', phase: 'code', sure: true, task: { kind: 'build', item } }],
+    }
+    const html = [
+      ...[
+        'person:x',
+        'person:boss',
+        'tasks:all',
+        'limits:all',
+        'phase:1',
+        'pulls:all',
+        'pull:7',
+        'pull:8',
+        'cabinet:first',
+        `phone:${BAD}`,
+      ].map(id => cardOf(id, scene, NOW)),
+      cards.meters(state.computers[0]),
+      cards.queued(item, 0, NOW),
+      ...state.pulls.map(cards.pull),
+      cards.done(item),
+      cards.headline(state, NOW).note,
+    ]
+    html.forEach((h, i) => {
+      assert.ok(h, `scheda ${i}`)
+      assert.ok(!/<img/i.test(h), `scheda ${i}: ${h}`)
+      for (const [, href] of h.matchAll(/href="([^"]*)"/g)) assert.match(href, /^https:\/\//)
+      assert.ok(!/"\s*onmouseover=/.test(h))
+    })
+    if (url !== links[0]) continue
+    // palazzo, schema ed elenco scrivono da soli nella pagina: si guarda che cosa ci mettono
+    const floor = (id, more) => ({
+      id,
+      name: BAD,
+      title: BAD,
+      project: BAD,
+      projectAt: 1,
+      created: 1,
+      at: NOW,
+      pullCount: 1,
+      main: false,
+      settled: false,
+      snoozed: false,
+      people: [p, { ...p, id: 'y', status: 'asks' }],
+      events: [],
+      due: [],
+      tasks: [task],
+      ...more,
+    })
+    const pages = withPage(() => {
+      const tower = { floors: [floor(BAD)], lodge: [task], closed: 1, boss: null },
+        whole = { ...scene, people: [p, { ...p, id: 'g', role: 'guest' }] }
+      renderTower(tower, BAD, NOW)
+      renderChart(whole, looksOf(whole.people))
+      renderList({ ...whole, state: { ...state, floor: null } })
+    })
+    for (const id of ['floors', 'lodge-list', 'floor-info', 'tree', 'list']) {
+      assert.ok(pages[id]?.includes('&lt;img'), `${id} dice il testo`)
+      assert.ok(!/<img/i.test(pages[id]), `${id}: ${pages[id]}`)
+    }
+  }
+})
+
+test('ogni piano ha questo PC col suo carico; build, emulatori e altri computer solo sul piano delle build', t => {
+  t.after(() => usePlan(true))
+  const lead = agent('capo', 'works', { role: 'lead', parent: null }),
+    floor = (id, more) => ({ id, at: 1, created: 1, main: false, settled: false, people: [lead], events: [], ...more })
+  const raw = makeState({
+    first: [build('photo', 1)],
+    here: [build('photo-export', 2)],
+    queue: [{ copy: 'photo', text: 'x' }],
+    recent: [{ kind: 'build', copy: 'photo', end: NOW, start: 1, result: 'ok' }],
+    tower: { floors: [floor('casa', { main: true }), floor('altro')] },
+  })
+  Object.assign(raw.computers[2], { name: 'Studio', load: 63 })
+  const main = floorView(raw, 'casa'),
+    other = floorView(raw, 'altro')
+  assert.deepEqual([main.computers.length, main.computers[2].builds.length, main.queue.length], [3, 1, 1])
+  const [pc] = other.computers
+  assert.deepEqual([other.computers.length, pc.name, pc.load, pc.builds, pc.emulators], [1, 'Studio', 63, [], []])
+  assert.deepEqual([other.queue, other.recent, other.ending], [[], [], []])
+  // la scheda dice che il carico è di tutto il computer, e che la build è di un altro piano
+  const card = cardOf('cabinet:here', { state: other, people: [], bodies: [], problems: new Map() }, NOW)
+  assert.match(card, /63%/)
+  assert.match(card, /tutto il computer, non solo di questo piano\. 1 build in corso per un altro piano/)
+  assert.doesNotMatch(card, /posti? liber/)
+  // gli agenti riempiono prima la zona di questo PC, poi le file sotto: mai due allo stesso posto
+  usePlan(false)
+  const team = [lead, ...Array.from({ length: 25 }, (_, i) => agent(`a${i}`, 'works', { role: i % 3 ? 'helper' : 'main' }))],
+    bodies = placeBodies({ ...other, team }, team)
+  const spots = bodies.map(b => spotOf(b.place))
+  assert.equal(new Set(spots.map(s => `${s.x},${s.y}`)).size, team.length)
+  assert.deepEqual(
+    [spots.slice(1).filter(s => s.y < 162).length, bodies.filter(b => b.place.area === 'more').length],
+    [14, 11],
+  )
+})
+
+test('senza build: un piano semplice, con questo PC e senza bacheca; coi dati di GitHub restano le PR', () => {
+  const floor = {
+    id: 'casa',
+    at: 5,
+    created: 1,
+    main: true,
+    settled: false,
+    people: [agent('capo', 'done', { role: 'lead', pulls: [] })],
+    events: [],
+  }
+  const raw = more =>
+    makeState({
+      builds: false,
+      repository: false,
+      computers: [{ id: 'here', builds: [], emulators: [] }],
+      tower: { floors: [floor], free: [] },
+      ...more,
+    })
+  const only = floorView(raw(), 'casa'),
+    pulls = floorView(raw({ repository: true, pulls: [{ number: 4 }] }), 'casa')
+  assert.deepEqual([only.floor.main, only.computers.map(c => c.id), only.pulls], [false, ['here'], []])
+  assert.deepEqual([pulls.floor.main, pulls.computers.map(c => c.id), pulls.pulls.map(p => p.number)], [false, ['here'], [4]])
+  // nemmeno il registro: resta questo PC, e si sa perché non c'è nessuno
+  const none = floorView(raw({ tower: null, team: [] }), null)
+  assert.deepEqual([none.floor.alone, none.computers.length, peopleOf(none).length], [true, 1, 0])
+})

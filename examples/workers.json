@@ -1,0 +1,5 @@
+{
+  "lead": { "who": "Lead", "what": "coordinates everyone", "lead": true },
+  "photos": { "who": "Photo agent", "what": "crop and colours" },
+  "photos-tests": { "who": "Photo agent", "what": "tests on the phone", "helper": "Tests" }
+}

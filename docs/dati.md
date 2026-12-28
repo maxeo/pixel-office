@@ -1,0 +1,70 @@
+# Da dove arrivano i dati
+
+*[English](data.md)*
+
+`collector.mjs` raccoglie tutto con un ciclo solo e `serve.mjs` lo dà alla pagina in `/state.json`. Le pagine aperte leggono l'ultimo dato: non fanno partire niente. Il server ascolta solo su `127.0.0.1`, accetta solo letture e risponde solo se nell'indirizzo c'è `127.0.0.1` o `localhost`: così un sito aperto nel browser non può leggere i dati.
+
+| Che cosa | Da dove | Ogni quanto | Solo se c'è |
+|---|---|---|---|
+| Piani, agenti, messaggi, automazioni | registro di T3 Code | 2 secondi | `registry` |
+| Residuo degli abbonamenti | file dei consumi di T3 Code | 30 secondi | `limits` |
+| Processore e memoria di questo PC | contatori di Windows | 5 secondi | sempre |
+| Build e coda di questo PC | processi e cartella `builds` | 5 secondi | `builds` |
+| Emulatori e prove | cartella `builds` e server adb già acceso | 5 secondi | `builds` |
+| Build e carico degli altri computer | ssh | 15 secondi | `builds` e `computers` |
+| PR | GitHub CLI | 60 secondi | `repository` |
+| Ultime modifiche nelle cartelle | git, senza lucchetti | 45 secondi | `projectGit` |
+| Scheda video di questo PC | `nvidia-smi` | 15 secondi | scheda NVIDIA |
+
+## Che cosa non viene mai letto o mostrato
+
+Dal registro di T3 Code e dai file dei consumi non si leggono mai:
+
+- **il testo dei messaggi**, dei comandi, dei file, delle domande e delle risposte: dei messaggi si sa solo chi, a chi e quando;
+- **il compito scritto in un'automazione**, le sue chiavi, i filtri e l'ultimo errore;
+- **i dati di accesso degli abbonamenti**: stanno nello stesso file dei consumi, ma si tengono solo nome, colore e consumi e il resto si scarta subito.
+
+Si mostrano invece i titoli delle conversazioni, i nomi dei progetti, il fornitore e il modello.
+
+**I processi.** Solo con `builds`, la pagina chiede a Windows l'elenco dei processi di Git Bash con le loro righe di comando: è l'unico modo per sapere quale build è in corso. Le righe non si conservano: di ogni processo restano numero, processo che l'ha avviato, cartella di lavoro ed emulatore usato. Di una build restano solo i compiti di Gradle riconosciuti (`assembleDebug`, `lint`…) e quanti filtri `--tests` ci sono. I valori delle opzioni, che possono essere password, non arrivano né in pagina né su disco. Un caso resta scoperto: un valore con spazi in cui una parola ha proprio la forma di un compito viene preso per un compito: quella parola si vede nella pagina e resta anche su disco, in `.data/history.json`.
+
+## Il registro di T3 Code
+
+Lo legge `registry.py`, un processo a parte che lo apre in sola lettura, chiede poche righe e lo richiude. Regole da non cambiare:
+
+- mai scrivere, copiare o bloccare il database;
+- solo le colonne e i campi scritti uno per uno nelle richieste, mai `SELECT *`;
+- solo richieste che usano un indice (`python registry.py PERCORSO --explain` lo fa vedere); fanno eccezione le tabelle piccole e il conto delle conversazioni chiuse, ogni 30 secondi;
+- dopo 45 millesimi di secondo la lettura si ferma da sola e si salta il giro.
+
+Il registro lavora in modalità WAL: chi legge non ferma chi scrive. Accanto al database ci sono due file di servizio, `-wal` e `-shm`. SQLite usa il secondo per segnare chi sta leggendo, e se mancano può crearli anche in sola lettura: il contenuto del database non cambia. Se il registro non è in WAL, la pagina non lo legge e lo dice.
+
+Un messaggio conta come scritto dalla persona solo se il registro lo dice. Notifiche, automazioni e messaggi fra agenti no.
+
+## Build
+
+La cartella `builds` la scrive lo script che lancia Gradle; la pagina la legge soltanto. Un esempio completo è [examples/build.sh](../examples/build.sh).
+
+| Percorso | Contenuto |
+|---|---|
+| `locks/POSTO/pid` | il processo che occupa un posto (i nomi sono gli `slots`) |
+| `locks/copy-CARTELLA/pid` | il processo che usa una cartella di lavoro |
+| `locks/.HOST-off` | un computer trovato spento negli ultimi dieci minuti |
+| `queue/ISTANTE-PROCESSO` | chi aspetta un posto; l'istante è in miliardesimi di secondo |
+| `status/CARTELLA` | avanzamento di una build su questo PC, in JSON |
+| `emulators/PORTA/pid`, `host` | un emulatore acceso e su quale computer |
+
+I processi sono quelli di Git Bash (`$$`) e devono chiamarsi `bash …/build.sh`, o il nome scelto in `buildScript`.
+
+| Campo dello stato | Contenuto |
+|---|---|
+| `started`, `updated` | istanti, in millesimi di secondo |
+| `tasksDone`, `tasksTotal`, `task` | passi fatti, passi in tutto, passo di adesso |
+| `testing`, `testsDone`, `testsFailed`, `failed` | se sta provando, quante prove, quante cadute, i loro nomi |
+| `result` | `null` finché è in corso, poi `"ok"`, `"failed"` o `"aborted"` |
+
+Sugli altri computer lo stato sta in `CARTELLA/.lab/status`, dentro la `folder` di quel computer, con il nome tagliato a undici lettere; `CARTELLA/.lab/pid` è il processo che lo scrive. Lì gli istanti si contano con l'orologio di quel computer.
+
+## La storia
+
+`.data/history.json` tiene le ultime 60 cose finite, le durate e quante prove c'erano l'ultima volta. Serve a stimare le percentuali. Le durate stanno sotto i nomi dei compiti, mai sotto la riga di comando.

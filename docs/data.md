@@ -1,0 +1,70 @@
+# Where the data comes from
+
+*[Italiano](dati.md)*
+
+`collector.mjs` gathers everything in a single loop and `serve.mjs` hands it to the page in `/state.json`. Open pages read the latest data: they start nothing. The server listens only on `127.0.0.1`, accepts only reads and answers only if the address says `127.0.0.1` or `localhost`, so a website open in the browser cannot read the data.
+
+| What | From where | How often | Only with |
+|---|---|---|---|
+| Floors, agents, messages, automations | T3 Code database | 2 seconds | `registry` |
+| What is left of the subscriptions | T3 Code usage files | 30 seconds | `limits` |
+| Processor and memory of this PC | Windows counters | 5 seconds | always |
+| Builds and queue on this PC | processes and `builds` folder | 5 seconds | `builds` |
+| Emulators and tests | `builds` folder and an adb server already running | 5 seconds | `builds` |
+| Builds and load of the other computers | ssh | 15 seconds | `builds` and `computers` |
+| Pull requests | GitHub CLI | 60 seconds | `repository` |
+| Latest changes in the folders | git, without locks | 45 seconds | `projectGit` |
+| Graphics card of this PC | `nvidia-smi` | 15 seconds | an NVIDIA card |
+
+## What is never read or shown
+
+From the T3 Code database and usage files the page never reads:
+
+- **the text of messages**, commands, files, questions and answers: of a message it knows only who, to whom and when;
+- **the task written in an automation**, its keys, filters and last error;
+- **the sign-in data of the subscriptions**: it is in the same file as the usage, but only name, colour and usage are kept and the rest is dropped at once.
+
+It does show conversation titles, project names, provider and model.
+
+**Processes.** Only with `builds`, the page asks Windows for the list of Git Bash processes with their command lines: there is no other way to know which build is running. The lines are not kept: of each process there remain its number, the process that started it, its work folder and the emulator it uses. Of a build there remain only the Gradle tasks it recognises (`assembleDebug`, `lint`…) and how many `--tests` filters there are. The values of the options, which can be passwords, reach neither the page nor the disk. One case is not covered: in a value with spaces, a word that looks exactly like a task is taken for a task: that word is shown on the page and also stays on disk, in `.data/history.json`.
+
+## The T3 Code database
+
+`registry.py` reads it: a separate process that opens it read-only, asks for a few rows and closes it. Rules that must not change:
+
+- never write to, copy or lock the database;
+- only the columns and fields written one by one in the queries, never `SELECT *`;
+- only queries that use an index (`python registry.py PATH --explain` shows it); the exceptions are the small tables and the count of closed conversations, every 30 seconds;
+- after 45 milliseconds the reading stops by itself and that round is skipped.
+
+The database works in WAL mode: a reader does not stop a writer. Next to it there are two service files, `-wal` and `-shm`. SQLite uses the second to note who is reading, and if they are missing it can create them even when read-only: the content of the database does not change. If the database is not in WAL mode, the page does not read it and says so.
+
+A message counts as written by the person only if the database says so. Notifications, automations and messages between agents do not.
+
+## Builds
+
+The `builds` folder is written by the script that runs Gradle; the page only reads it. A complete example is [examples/build.sh](../examples/build.sh).
+
+| Path | Content |
+|---|---|
+| `locks/SLOT/pid` | the process that holds a slot (the names are the `slots`) |
+| `locks/copy-FOLDER/pid` | the process that uses a work folder |
+| `locks/.HOST-off` | a computer found switched off in the last ten minutes |
+| `queue/TIME-PROCESS` | who is waiting for a slot; the time is in nanoseconds |
+| `status/FOLDER` | how a build on this PC is going, in JSON |
+| `emulators/PORT/pid`, `host` | a running emulator, and on which computer |
+
+Processes are the Git Bash ones (`$$`) and must be called `bash …/build.sh`, or the name chosen in `buildScript`.
+
+| Status field | Content |
+|---|---|
+| `started`, `updated` | times, in milliseconds |
+| `tasksDone`, `tasksTotal`, `task` | steps done, steps in all, current step |
+| `testing`, `testsDone`, `testsFailed`, `failed` | whether it is testing, how many tests, how many failed, their names |
+| `result` | `null` while running, then `"ok"`, `"failed"` or `"aborted"` |
+
+On the other computers the status is in `FOLDER/.lab/status`, inside the `folder` of that computer, with the name cut to eleven characters; `FOLDER/.lab/pid` is the process that writes it. There, times follow the clock of that computer.
+
+## The history
+
+`.data/history.json` keeps the last 60 finished things, how long builds took and how many tests there were last time. It serves to estimate the percentages. Durations are stored under the names of the tasks, never under the command line.

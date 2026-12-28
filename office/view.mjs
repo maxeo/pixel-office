@@ -1,0 +1,498 @@
+// Un fotogramma della stanza: mobili e persone in ordine di profondità, poi targhette, percentuali e segnali.
+import { T } from '../lang/index.mjs'
+import {
+  AGENDA,
+  DOOR,
+  HEIGHT,
+  LIFT,
+  LIMITS,
+  OFFICE,
+  PULL_BOARD,
+  PULL_CARDS,
+  SEATS,
+  SHEETS,
+  WALL,
+  WIDTH,
+  phaseBox,
+  phoneAt,
+  tableOf,
+  zonesOf,
+} from './plan.mjs'
+import {
+  ACCENT,
+  C,
+  buildFurniture,
+  drawAgenda,
+  drawCabinet,
+  drawDeskPhone,
+  drawDeskScreen,
+  drawCall,
+  drawLaptop,
+  drawLift,
+  drawLimits,
+  drawOperation,
+  drawPhone,
+  drawVacant,
+  tablePicture,
+  drawPull,
+  drawPullBoard,
+  drawPhases,
+  drawSheet,
+  frame,
+  label,
+  paintRoom,
+  picture,
+  tintOf,
+} from './furniture.mjs'
+import { fit, textWidth } from './font.mjs'
+import { FOOT, chipOf, glow, sprite } from './sprites.mjs'
+import { doneKey } from './events.mjs'
+
+let room = null,
+  roomKey = ''
+const furniture = {}
+function background(date, computers, plain) {
+  const signs = Object.fromEntries(
+    computers.map(c => [
+      c.id,
+      {
+        name: c.name,
+        note: c.off
+          ? T.room.off
+          : c.age === null
+            ? T.room.noData
+            : c.age > 45000
+              ? T.cards.stuck(c.age < 60000 ? `${Math.round(c.age / 1000)} s` : `${Math.floor(c.age / 60000)} min`)
+              : '',
+      },
+    ]),
+  )
+  const key = `${date.getHours()}:${date.getMinutes()}|${plain}|${JSON.stringify(signs)}`
+  if (key !== roomKey) {
+    roomKey = key
+    room = picture(WIDTH, HEIGHT, c => paintRoom(c, date, signs, plain && tintOf(plain)))
+  }
+  return room
+}
+
+/** Il rettangolo di una figura, per il mouse. */
+export const bodyBox = a => ({ x: a.x - 9, y: a.y - 28, w: 18, h: 30 })
+
+const layer = () => picture(WIDTH, HEIGHT, () => {})
+let back = null,
+  base = null,
+  front = null,
+  things = [],
+  taken = [],
+  baseAt = -1,
+  baseKey = ''
+/** Lo strato fermo si rifà otto volte al secondo; fra una e l'altra si ridisegna solo attorno a chi cammina. */
+const REFRESH = 0.115
+
+export function drawScene(ctx, s) {
+  const { actors, bodies, looks, time: t, party, still } = s
+  back ??= layer()
+  base ??= layer()
+  front ??= layer()
+  const walking = [],
+    resting = []
+  for (const a of actors.values()) {
+    const b = bodies.find(x => x.id === a.id) ?? a.last
+    if (!b || !looks.has(b.person)) continue
+    a.last = b
+    ;(a.walking ? walking : resting).push({ a, b, x: Math.round(a.x), y: Math.round(a.y) })
+  }
+  const key = `${s.version}|${s.hovered}|${s.pinned}|${walking.map(o => o.a.id)}`
+  if (key !== baseKey || t - baseAt >= REFRESH || t < baseAt) {
+    baseKey = key
+    baseAt = t
+    drawStill(s, resting)
+  }
+  ctx.drawImage(base, 0, 0)
+  const movers = walking.map(o => personThing(o, s))
+  for (const m of movers) {
+    // il quadretto si ricompone da capo, in ordine di profondità: niente ombre disegnate due volte
+    const [x, y, w, h] = m.box
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(x, y, w, h)
+    ctx.clip()
+    ctx.drawImage(back, 0, 0)
+    for (const o of [...things, ...movers].filter(o => meets(o.box, m.box)).sort((p, q) => p.base - q.base)) o.draw(ctx)
+    ctx.restore()
+  }
+  plates(ctx, walking, s.people, looks, [...taken], t)
+  marks(ctx, walking, s)
+  ctx.drawImage(front, 0, 0)
+  for (const f of s.floats) floater(ctx, f, t)
+  for (const p of s.planes) plane(ctx, p, t)
+  if (party > t && !still) confetti(ctx, t, party)
+}
+const meets = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+
+const LIGHT = '#f4fbf9'
+function personThing({ a, b, x, y }, { looks, hovered, pinned, still }) {
+  const id = `person:${b.person}`
+  return {
+    base: a.y,
+    box: [x - 14, y - 34, 28, 38],
+    draw(ctx) {
+      const look = a.look(b.work, still, b.operation),
+        image = sprite(looks.get(b.person), { ...look, small: b.double })
+      const left = x - FOOT.x,
+        top = y - FOOT.y + (a.settled && a.spot.sofa ? -2 : 0)
+      ctx.fillStyle = '#0b121155'
+      ctx.fillRect(x - 8, y - 1, 16, 3)
+      ctx.fillRect(x - 6, y - 2, 12, 5)
+      if (id === pinned || id === hovered) ctx.drawImage(glow(image, id === pinned ? C.gold : LIGHT), left - 1, top - 1)
+      ctx.drawImage(image, left, top)
+    },
+  }
+}
+
+/** Mobili, schermi, fogli e chi sta fermo; poi, sullo strato davanti, le loro scritte. */
+function drawStill(s, resting) {
+  const { state, people, tables, problems, hovered, pinned, time: t, still, date, hiddenSheets, hiddenPulls } = s
+  const plain = state.floor && !state.floor.main ? state.floor.id : '',
+    kind = plain ? 'plain' : 'main'
+  const fixed = (furniture[kind] ??= buildFurniture(!plain))
+  const under = back.getContext('2d')
+  under.drawImage(background(date, state.computers, plain), 0, 0)
+  for (const p of s.phases) drawPhases(under, p.desk, ACCENT[p.host], p)
+  const board = state.repository === false ? state.pulls.length > 0 : !plain || state.pulls.length > 0
+  if (board) drawPullBoard(under)
+  state.pulls.slice(0, PULL_CARDS.length).forEach((p, i) => {
+    if (!hiddenPulls.has(p.number)) drawPull(under, PULL_CARDS[i], p)
+  })
+  if (state.pulls.length > PULL_CARDS.length)
+    label(under, `+${state.pulls.length - PULL_CARDS.length}`, PULL_CARDS[1].x + 16, 1, C.warn)
+  if (board && !state.pulls.length)
+    label(under, state.pullsAge === null ? T.room.pullsUnknown : T.room.noPulls, PULL_CARDS[0].x + 4, 24, '#5f7470')
+
+  // negli altri piani la prima fila c'è sempre; dietro solo i tavoli di chi c'è
+  const used = plain ? [...SEATS.big, ...[...tables.values()].map(tableOf)] : [],
+    atHome = d => plain && !SEATS.more.includes(d)
+  things = [...fixed, ...[...new Set(used)].map(d => tablePicture(d, atHome(d) ? ACCENT.here : ''))].map(f => ({
+    base: f.base,
+    box: [f.x, f.y, f.image.width, f.image.height],
+    draw: c => c.drawImage(f.image, f.x, f.y),
+  }))
+  const add = (base, box, draw) => things.push({ base, box, draw })
+  /** Un oggetto sotto il mouse si schiarisce; quello aperto ha il bordo d'oro. */
+  const light = (id, x, y, w, h) => {
+    if (id === hovered || id === pinned)
+      add(9000, [x, y, w, h], c => {
+        if (id !== pinned) {
+          c.fillStyle = '#ffffff26'
+          c.fillRect(x + 1, y + 1, w - 2, h - 2)
+        }
+        outline(c, x, y, w, h, id === pinned ? C.gold : LIGHT)
+      })
+  }
+  const near = Math.min(...[...s.actors.values()].map(a => Math.hypot(a.x - DOOR.x, a.y - DOOR.y)))
+  add(LIFT.y + LIFT.h + 0.1, [LIFT.x, LIFT.y - 6, 26, 38], g => drawLift(g, near < 14 ? 1 : near < 34 ? 0.6 : 0))
+  if (state.limits?.length) {
+    add(296, [LIMITS.x, LIMITS.y - 1, LIMITS.w, LIMITS.h + 2], g => drawLimits(g, LIMITS, state.limits, chipOf, date.getTime()))
+    light('limits:all', LIMITS.x - 1, LIMITS.y - 1, LIMITS.w + 2, LIMITS.h + 2)
+  }
+  const tasks = state.floor?.tasks
+  if (tasks?.length) {
+    add(1, [AGENDA.x, AGENDA.y, AGENDA.w, AGENDA.h], g => drawAgenda(g, AGENDA, tasks, date.getTime(), s.ringing, t, still))
+    light('tasks:all', AGENDA.x - 1, AGENDA.y - 1, AGENDA.w + 2, AGENDA.h + 2)
+  }
+  if (state.floor?.settled) add(230, [250, 160, 200, 110], drawVacant)
+  for (const p of s.phases) {
+    const b = phaseBox(p.desk)
+    light(p.id, b.x - 1, b.y - 1, b.w + 2, b.h + 2)
+  }
+  if (state.pulls.length > PULL_CARDS.length)
+    light('pulls:all', PULL_BOARD.x - 1, PULL_BOARD.y - 1, PULL_BOARD.w + 2, PULL_BOARD.h + 2)
+  const seated = new Set(resting.filter(o => o.a.home && o.a.spot.desk).map(o => o.a.spot.desk))
+  for (const z of zonesOf(!plain)) {
+    const c = state.computers.find(x => x.id === z.id),
+      k = z.cabinet
+    if (!c) continue
+    add(k.y + k.h, [k.x, k.y - 32, 26, k.h + 34], g => drawCabinet(g, z, c, t, still))
+    light(`cabinet:${z.id}`, k.x - 2, k.y - 2, k.w + 4, k.h + 4)
+    for (const d of z.desks)
+      add(d.y + d.h + 0.1, [d.x, d.y - 17, d.w, 20], g => drawDeskScreen(g, d, ACCENT[z.id], seated.has(d)))
+    c.emulators.forEach((e, i) => {
+      const p = phoneAt(z.id, i, c.emulators.length)
+      add(z.bench.y + z.bench.h + 0.1, [p.x - 9, p.y - 27, 24, 29], g => {
+        drawPhone(g, p, e, t, still)
+        if (problems.has(`phone:${e.port}`)) alarm(g, p.x + 4, p.y - 26)
+      })
+      light(`phone:${e.port}`, p.x - 8, p.y - 21, 16, 23)
+    })
+    if (c.off)
+      add(9001, [z.x + 2, WALL, z.width - 4, 114], g => {
+        g.fillStyle = '#0b1211a0'
+        g.fillRect(z.x + 2, WALL, z.width - 4, 114)
+      })
+  }
+  const boss = OFFICE.desk
+  add(boss.y + boss.h + 0.1, [boss.x, boss.y - 17, boss.w + 6, 20], g => {
+    drawDeskScreen(g, boss, C.gold, seated.has(boss))
+    drawDeskPhone(g, boss, s.deskPhone, t, still)
+  })
+  const owned = new Set()
+  for (const p of people) {
+    const d = tableOf(tables.get(p.id))
+    owned.add(d)
+    if (d)
+      add(d.y + d.h + 0.1, [d.x, d.y - 17, d.w, 35], g => {
+        // nella zona di questo PC si lavora ai suoi schermi, altrove col portatile
+        atHome(d) ? drawDeskScreen(g, d, ACCENT.here, seated.has(d)) : drawLaptop(g, d, seated.has(d))
+        if (!seated.has(d)) {
+          const n = fit(p.short, d.w - 4)
+          label(g, n, d.x + Math.round((d.w - textWidth(n)) / 2), d.y + 6, '#c9a077')
+        }
+      })
+  }
+  for (const d of plain ? SEATS.big.filter(d => !owned.has(d)) : [])
+    add(d.y + d.h + 0.1, [d.x, d.y - 17, d.w, 20], g => drawDeskScreen(g, d, ACCENT.here, false))
+  state.recent.slice(0, SHEETS.length).forEach((x, i) => {
+    const o = SHEETS[i],
+      id = `sheet:${doneKey(x)}`
+    if (hiddenSheets.has(doneKey(x))) return
+    add(192.1, [o.x, o.y - 1, o.w + 1, o.h + 2], g => drawSheet(g, o, x))
+    light(id, o.x - 2, o.y - 2, 16, 15)
+  })
+  state.pulls
+    .slice(0, PULL_CARDS.length)
+    .forEach((p, i) => light(`pull:${p.number}`, PULL_CARDS[i].x - 2, PULL_CARDS[i].y - 2, 34, 18))
+  // sulla scrivania il cartellino di fornitore e abbonamento
+  for (const { a, b } of resting) {
+    const d = a.home && a.spot.desk,
+      chip = d && chipOf(people.find(p => p.id === b.person) ?? {})
+    if (!chip) continue
+    // alla scrivania grande di destra c'è il telefono
+    const left = d === OFFICE.desk ? d.x + 24 : d.x + d.w - 18
+    add(d.y + d.h + 0.2, [left, d.y - 7, 17, 11], g => {
+      frame(g, left, d.y - 7, 17, 11, chip.back, chip.edge)
+      label(g, chip.text, left + ((18 - textWidth(chip.text)) >> 1), d.y - 5, chip.ink)
+    })
+  }
+  for (const o of resting) things.push(personThing(o, s))
+  things.sort((p, q) => p.base - q.base)
+  const c = base.getContext('2d')
+  c.drawImage(back, 0, 0)
+  for (const o of things) o.draw(c)
+
+  const over = front.getContext('2d')
+  over.clearRect(0, 0, WIDTH, HEIGHT)
+  taken = []
+  plates(over, resting, people, s.looks, taken, t)
+  marks(over, resting, s)
+}
+
+const SIGN = { work: b => b.operation ?? 'tool', waits: () => 'wait', error: () => 'error' }
+/** I segni attorno a una figura ferma (icona, campanella, errore, percentuale): anche un clic lì sopra apre la sua scheda. */
+export function signBoxes(a, b, problems) {
+  if (a.walking || (b.double && !b.task)) return []
+  const x = Math.round(a.x),
+    y = Math.round(a.y),
+    high = a.home && b.task
+  return [
+    problems.has(`person:${b.person}`) && !b.double && { x: x + 7, y: y - 30, w: 9, h: 11 },
+    high && ['build', 'result'].includes(b.work) && { x: x - 14, y: y - 43, w: 28, h: 14 },
+    b.asks && !b.double
+      ? high
+        ? { x: x - 11, y: y - 68, w: 22, h: 24 }
+        : { x: x - 34, y: y - 31, w: 22, h: 24 }
+      : a.settled && !b.task && SIGN[b.work] && { x: x - 22, y: y - 25, w: 14, h: 12 },
+  ].filter(Boolean)
+}
+const SIGN_COLOR = { waits: C.warn, error: C.bad }
+/** Percentuali, errori aperti, sbuffi e la freccia su chi si sta cercando. */
+function marks(ctx, list, { actors, problems, pinned, hovered, seek, time: t, still }) {
+  // chi è in visita sta proprio dove andrebbe l'icona del vicino
+  const crowded = a =>
+    [...actors.values()].some(o => o !== a && !o.walking && Math.abs(o.y - a.y) < 12 && a.x - o.x > 0 && a.x - o.x < 32)
+  for (const { a, b, x, y } of list) {
+    const top = y - (b.double ? 25 : 29),
+      id = `person:${b.person}`
+    if (a.step?.pose === 'angry' && !a.walking) steam(ctx, x, top, t)
+    if (a.home && b.task) tag(ctx, b, x, top, t, still)
+    if (!b.double && problems.has(id)) alarm(ctx, x + 7, top - 1)
+    if (b.asks && !b.double) a.home && b.task ? drawCall(ctx, x, top - 14, t, still) : drawCall(ctx, x - 23, top + 23, t, still)
+    else if (a.settled && !a.talking && !b.task && !b.double && SIGN[b.work] && !crowded(a))
+      drawOperation(ctx, x - 15, top + 17, SIGN[b.work](b), SIGN_COLOR[b.work])
+    if (a.talking && !a.walking) voice(ctx, x, top, t, still)
+    if (id === pinned || (seek && id === hovered))
+      arrow(ctx, x, top - (a.home && b.task && b.work !== 'queue' ? 22 : 8) + (still ? 0 : Math.floor(t * 4) % 2))
+  }
+}
+/** Un foglietto piegato ad aeroplano, dalla Regia a un agente. */
+function plane(ctx, { from, to, born, time }, t) {
+  const p = (t - born) / time
+  if (p < 0 || p > 1) return
+  const at = q => ({ x: from.x + (to.x - from.x) * q, y: from.y - 20 + (to.y - from.y) * q - Math.sin(q * Math.PI) * 30 })
+  const { x, y } = at(p),
+    left = to.x < from.x
+  for (let i = 1; i < 5; i++) {
+    const q = p - i * 0.035
+    if (q > 0) {
+      const o = at(q)
+      ctx.fillStyle = `rgba(238,244,242,${0.5 - i * 0.1})`
+      ctx.fillRect(Math.round(o.x), Math.round(o.y) + 3, 2, 1)
+    }
+  }
+  ;['#......', '###....', '######.', '.#######', '..####.', '..##...'].forEach((row, j) => {
+    for (let i = 0; i < row.length; i++)
+      if (row[i] === '#') {
+        ctx.fillStyle = j > 3 ? C.paperShade : C.paper
+        ctx.fillRect(Math.round(x) + (left ? 7 - i : i) - 4, Math.round(y) + j, 1, 1)
+      }
+  })
+}
+/** Le onde della voce accanto alla testa di chi parla. */
+function voice(ctx, x, y, t, still) {
+  const n = still ? 3 : 1 + (Math.floor(t * 3) % 3)
+  ctx.fillStyle = C.gold
+  for (let i = 0; i < n; i++) {
+    const h = 3 + i * 2
+    ctx.fillRect(x - 11 - i * 3, y + 13 - i, 1, h)
+    ctx.fillRect(x - 10 - i * 3, y + 12 - i, 1, 1)
+    ctx.fillRect(x - 10 - i * 3, y + 13 - i + h, 1, 1)
+  }
+}
+
+function outline(ctx, x, y, w, h, color) {
+  ctx.fillStyle = color
+  ctx.fillRect(x, y, w, 1)
+  ctx.fillRect(x, y + h - 1, w, 1)
+  ctx.fillRect(x, y, 1, h)
+  ctx.fillRect(x + w - 1, y, 1, h)
+}
+function arrow(ctx, x, y) {
+  for (const [c, g] of [
+    [C.ink, 1],
+    [C.gold, 0],
+  ]) {
+    ctx.fillStyle = c
+    for (let i = 0; i < 4; i++) ctx.fillRect(x - 3 + i - g, y + i - g, 7 - i * 2 + g * 2, 1 + g * 2)
+  }
+}
+/** L'errore non ancora risolto. */
+function alarm(ctx, x, y) {
+  frame(ctx, x, y, 9, 11, '#d8443a')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(x + 4, y + 2, 1, 4)
+  ctx.fillRect(x + 4, y + 7, 1, 1)
+}
+
+/** Gli sbuffi di chi è arrabbiato. */
+function steam(ctx, x, y, t) {
+  for (const side of [-1, 1])
+    for (const i of [0, 0.5]) {
+      const p = (t * 1.6 + i) % 1,
+        s = 2 + Math.round(p * 2)
+      ctx.fillStyle = `rgba(238,244,242,${(0.9 * (1 - p)).toFixed(2)})`
+      ctx.fillRect(Math.round(x + side * (9 + p * 7) - s / 2), Math.round(y + 9 - p * 5), s, s)
+    }
+}
+
+/** La percentuale vera sopra la testa; se non si sa, una barra che scorre. */
+function tag(ctx, b, x, y, t, still) {
+  if (b.work === 'queue') return
+  const { percent = null, failed } = b.task.item,
+    text = b.work === 'result' ? T.room.result : percent === null ? '…' : `${percent}%`
+  const w = Math.max(28, textWidth(text) + 8)
+  // chi prova ha il telefono davanti alla testa: il cartellino va di fianco
+  if (b.work === 'test') {
+    x += 10 + (w >> 1)
+    y += 20
+  }
+  const left = x - (w >> 1)
+  frame(ctx, left, y - 14, w, 14, '#15201e')
+  label(ctx, text, x - (textWidth(text) >> 1), y - (text === '…' ? 15 : 12), C.text)
+  ctx.fillStyle = '#2d3b39'
+  ctx.fillRect(left + 2, y - 4, w - 4, 2)
+  ctx.fillStyle = failed ? C.bad : C.run
+  if (percent !== null) ctx.fillRect(left + 2, y - 4, Math.max(1, Math.round(((w - 4) * percent) / 100)), 2)
+  else ctx.fillRect(left + 2 + (still ? 8 : Math.floor(t * 10) % (w - 10)), y - 4, 6, 2)
+}
+
+/** Una piccola operazione appena fatta: il cartellino sale dalla figura, e se ha scritto dei file volano i fogli. */
+function floater(ctx, { actor, text, color, kind, raised, born }, t) {
+  const age = t - born
+  if (age < 0 || actor.walking) return
+  const x = Math.round(actor.x),
+    top = Math.round(actor.y) - (raised ? 46 + Math.min(8, Math.floor(age * 6)) : 25 + Math.min(2, Math.floor(age * 4))),
+    w = textWidth(text) + 8
+  if (kind === 'files')
+    for (let i = 0; i < 4; i++) {
+      const p = age * 0.8 - i * 0.22
+      if (p <= 0 || p >= 1) continue
+      const px = Math.round(x - 14 - p * 9 + Math.sin(p * 9 + i) * 2),
+        py = Math.round(actor.y - 14 - p * 26)
+      ctx.fillStyle = C.ink
+      ctx.fillRect(px - 1, py - 1, 7, 8)
+      ctx.fillStyle = C.paper
+      ctx.fillRect(px, py, 5, 6)
+      ctx.fillStyle = '#8aa39e'
+      ctx.fillRect(px + 1, py + 2, 3, 1)
+      ctx.fillRect(px + 1, py + 4, 2, 1)
+    }
+  const left = Math.max(1, Math.min(WIDTH - w - 1, x - (w >> 1)))
+  frame(ctx, left, top - 11, w, 12, color)
+  label(ctx, text, left + 4, top - 9, C.ink)
+}
+
+/**
+ * Le targhette. `done` raccoglie i posti già presi: chi è di passaggio non copre il nome di nessuno, piuttosto non mostra il
+ * suo.
+ */
+function plates(ctx, drawn, people, looks, done, t) {
+  const first = done.length
+  const hits = (o, box) => o.x < box.x + box.w && box.x < o.x + o.w && o.y < box.y + box.h && box.y < o.y + o.h
+  if (!first)
+    for (const { a, x, y } of drawn)
+      if (a.home) done.push({ x: x - 7, y: y - 26, w: 14, h: a.spot.desk ? 18 : 26, body: true, a })
+  for (const { a, b, x, y } of [...drawn].sort((p, q) => q.a.home - p.a.home || (p.b.id < q.b.id ? -1 : 1))) {
+    const p = people.find(q => q.id === b.person)
+    if (!p) continue
+    const desk = a.home ? a.spot.desk : null,
+      main = ['main', 'lead', 'boss'].includes(p.role)
+    const text = fit(b.double ? `+ ${p.short}` : p.short, desk ? desk.w : p.role === 'lead' ? OFFICE.desk.w : b.work === 'queue' ? 34 : 48),
+      w = textWidth(text) + 8
+    const aside = !a.walking && !desk && (a.home ? a.spot : a.at)?.aside
+    const box = { x: Math.max(1, Math.min(WIDTH - w - 1, x - (w >> 1))), y: desk ? desk.y + 4 : aside ? y - 43 : y + 3, w, h: 12 }
+    if (aside && a.home && done.some(o => !o.body && hits(o, box))) continue
+    // due nomi vicini: il secondo scende di una riga; chi cammina passa dietro
+    for (let i = 0; i < 3 && a.home && done.some(o => !o.body && hits(o, box)); i++) box.y += 12
+    // una volta nascosta torna solo dopo mezzo secondo di spazio libero: niente nomi che lampeggiano
+    if (!a.home) {
+      if (done.some(o => o.a !== a && hits(o, box))) a.coveredAt = t
+      if (t - (a.coveredAt ?? -9) < 0.5) continue
+    }
+    box.y = Math.min(box.y, HEIGHT - 12)
+    done.push({ ...box, p, main, text })
+  }
+  for (const { p, main, text, ...box } of done
+    .slice(first)
+    .filter(o => !o.body)
+    .reverse()) {
+    frame(ctx, box.x, box.y, box.w, 12, main ? '#22312e' : '#15201e', main ? '#c79a3a' : C.ink)
+    ctx.fillStyle = looks.get(p.id).shirt
+    ctx.fillRect(box.x + 1, box.y + 1, 2, 10)
+    label(ctx, text, box.x + 5, box.y + 2, p.role === 'lead' || p.role === 'boss' ? C.gold : C.text)
+  }
+}
+
+const COLORS = [C.gold, C.bad, C.run, '#9a6fd0', C.ok]
+function confetti(ctx, t, end) {
+  const age = 5 - (end - t)
+  for (let i = 0; i < 46; i++) {
+    const fall = age * (26 + ((i * 7) % 22)) - ((i * 13) % 40)
+    if (fall < 0 || fall > 96) continue
+    ctx.fillStyle = COLORS[i % COLORS.length]
+    ctx.fillRect(
+      Math.round(OFFICE.x + 8 + ((i * 47) % 146) + Math.sin(age * 4 + i) * 3),
+      WALL + Math.round(fall),
+      2,
+      ((i + Math.floor(t * 8)) % 2) + 1,
+    )
+  }
+}
