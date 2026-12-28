@@ -41,9 +41,9 @@ import {
   frame,
   label,
   paintRoom,
-  picture,
   tintOf,
 } from './furniture.mjs'
+import { onForget, picture } from './canvas.mjs'
 import { fit, textWidth } from './font.mjs'
 import { FOOT, chipOf, glow, sprite } from './sprites.mjs'
 import { doneKey } from './events.mjs'
@@ -78,7 +78,12 @@ function background(date, computers, plain) {
 /** Il rettangolo di una figura, per il mouse. */
 export const bodyBox = a => ({ x: a.x - 9, y: a.y - 28, w: 18, h: 30 })
 
-const layer = () => picture(WIDTH, HEIGHT, () => {})
+const layer = () => picture(WIDTH, HEIGHT, c => empty(c))
+/** Un fondo pieno: se manca un disegno si vede scuro, mai quello che c'era prima. */
+function empty(c) {
+  c.fillStyle = C.ink
+  c.fillRect(0, 0, WIDTH, HEIGHT)
+}
 let back = null,
   base = null,
   front = null,
@@ -86,6 +91,11 @@ let back = null,
   taken = [],
   baseAt = -1,
   baseKey = ''
+onForget(() => {
+  room = back = base = front = null
+  roomKey = baseKey = ''
+  for (const kind in furniture) delete furniture[kind]
+})
 /** Lo strato fermo si rifà otto volte al secondo; fra una e l'altra si ridisegna solo attorno a chi cammina. */
 const REFRESH = 0.115
 
@@ -108,6 +118,7 @@ export function drawScene(ctx, s) {
     baseAt = t
     drawStill(s, resting)
   }
+  empty(ctx)
   ctx.drawImage(base, 0, 0)
   const movers = walking.map(o => personThing(o, s))
   for (const m of movers) {
@@ -157,6 +168,7 @@ function drawStill(s, resting) {
     kind = plain ? 'plain' : 'main'
   const fixed = (furniture[kind] ??= buildFurniture(!plain))
   const under = back.getContext('2d')
+  empty(under)
   under.drawImage(background(date, state.computers, plain), 0, 0)
   for (const p of s.phases) drawPhases(under, p.desk, ACCENT[p.host], p)
   const board = state.repository === false ? state.pulls.length > 0 : !plain || state.pulls.length > 0

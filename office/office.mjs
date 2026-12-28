@@ -48,6 +48,7 @@ import { TONE, factOf, joke, operationText, remarksOf } from './phrases.mjs'
 import { floorView, lastTouchOf, latestFloor, openProblems, peopleOf, phaseOf, placeBodies, tablesOf } from './scene.mjs'
 import { BOSS_LOOK, COURIER_LOOK, looksOf } from './sprites.mjs'
 import { drawRide } from './furniture.mjs'
+import { forget } from './canvas.mjs'
 import { animateTower, floorsOf, outside, renderTower, setupTower } from './tower.mjs'
 import { bodyBox, drawScene, signBoxes } from './view.mjs'
 
@@ -1031,6 +1032,18 @@ calm.addEventListener('change', () => {
     wake()
   }
 })
+// il browser può perdere quello che sta sulla scheda grafica: si rifà tutto da capo. Gli eventi delle tele non risalgono, si
+// ascoltano in discesa
+for (const event of ['contextlost', 'contextrestored'])
+  document.addEventListener(
+    event,
+    () => {
+      forget()
+      animateTower()
+      wake()
+    },
+    true,
+  )
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (timer < 0) cancelAnimationFrame(-timer)
@@ -1039,6 +1052,7 @@ document.addEventListener('visibilitychange', () => {
     return
   }
   last = seconds()
+  forget()
   load()
   wake()
 })

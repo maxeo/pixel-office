@@ -1,4 +1,6 @@
 // Gli omini: matrici di pixel composte a strati (gambe, corpo, braccia, testa, capelli, accessorio) e tenute pronte.
+import { onForget, picture } from './canvas.mjs'
+
 export const SPRITE_W = 24,
   SPRITE_H = 32
 /** Dove sta il punto fra i piedi dentro la figura. */
@@ -541,42 +543,42 @@ export function sprite(look, options) {
   const key = `${look.id}|${look.shirt}|${look.style}|${look.accessory}|${options.pose}|${options.dir}|${options.frame}|${options.small ? 1 : 0}|${options.talk ? 1 : 0}`
   let canvas = ready.get(key)
   if (canvas) return canvas
-  canvas = document.createElement('canvas')
-  canvas.width = SPRITE_W
-  canvas.height = SPRITE_H
-  const ctx = canvas.getContext('2d')
-  paint(look, options).forEach((row, y) =>
-    row.forEach((c, x) => {
-      if (c) {
-        ctx.fillStyle = c
-        ctx.fillRect(x, y, 1, 1)
-      }
-    }),
+  canvas = picture(SPRITE_W, SPRITE_H, ctx =>
+    paint(look, options).forEach((row, y) =>
+      row.forEach((c, x) => {
+        if (c) {
+          ctx.fillStyle = c
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }),
+    ),
   )
   ready.set(key, canvas)
   return canvas
 }
 
 const lit = new Recent(60)
+onForget(() => {
+  ready.clear()
+  lit.clear()
+})
 /** La stessa figura con un bordo di luce attorno, per far capire che ci si può cliccare. */
 export function glow(image, color) {
   const key = image,
     made = lit.get(key)?.[color]
   if (made) return made
-  const canvas = document.createElement('canvas')
-  canvas.width = SPRITE_W + 2
-  canvas.height = SPRITE_H + 2
-  const ctx = canvas.getContext('2d')
-  for (const [x, y] of [
-    [0, 1],
-    [2, 1],
-    [1, 0],
-    [1, 2],
-  ])
-    ctx.drawImage(image, x, y)
-  ctx.globalCompositeOperation = 'source-in'
-  ctx.fillStyle = color
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  const canvas = picture(SPRITE_W + 2, SPRITE_H + 2, ctx => {
+    for (const [x, y] of [
+      [0, 1],
+      [2, 1],
+      [1, 0],
+      [1, 2],
+    ])
+      ctx.drawImage(image, x, y)
+    ctx.globalCompositeOperation = 'source-in'
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, SPRITE_W + 2, SPRITE_H + 2)
+  })
   lit.set(key, { ...lit.get(key), [color]: canvas })
   return canvas
 }

@@ -4,7 +4,8 @@ import { safe, show, span } from '../cards.mjs'
 import { T, person } from '../lang/index.mjs'
 import { alarmText, taskLine } from './overlay.mjs'
 import { alarmOf } from './schedule.mjs'
-import { C, frame, picture, tintOf } from './furniture.mjs'
+import { onForget } from './canvas.mjs'
+import { C, frame, tintOf } from './furniture.mjs'
 import { BOSS_LOOK, sprite } from './sprites.mjs'
 
 const written = {}
@@ -104,6 +105,9 @@ let bossImage = null,
   tick = 0,
   latest = null,
   shown = false
+onForget(() => {
+  bossImage = null
+})
 /** Aggiorna i piani sul posto. `current` è quello che si sta guardando. */
 export function renderTower(tower, current, now) {
   latest = { tower, current, now }

@@ -20,6 +20,7 @@ import {
 } from './plan.mjs'
 import { failed, hourText } from './schedule.mjs'
 import { T } from '../lang/index.mjs'
+import { onForget, picture } from './canvas.mjs'
 import { drawText, fit, textWidth } from './font.mjs'
 
 export const C = {
@@ -60,15 +61,8 @@ export function frame(ctx, x, y, w, h, fill, edge = C.ink) {
   box(ctx, x + 1, y + 1, w - 2, h - 2, fill)
 }
 
-export function picture(w, h, draw) {
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  draw(canvas.getContext('2d'))
-  return canvas
-}
-
 const texts = new Map()
+onForget(() => texts.clear())
 /** I testi si disegnano un pixel per volta: quelli già fatti si tengono. */
 export function label(ctx, text, x, y, color) {
   const key = `${color}|${text}`
@@ -273,6 +267,9 @@ function screenBack(ctx, x, y, color, on) {
 }
 
 const tables = {}
+onForget(() => {
+  for (const kind in tables) delete tables[kind]
+})
 /** Un tavolo personale: grande per gli agenti principali, piccolo per gli aiutanti; `tint` è il filo del computer a cui sta. */
 export function tablePicture(t, tint = '') {
   const big = t.w > 40

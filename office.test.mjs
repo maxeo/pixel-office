@@ -1065,3 +1065,68 @@ test('senza build: un piano semplice, con questo PC e senza bacheca; coi dati di
   const none = floorView(raw({ tower: null, team: [] }), null)
   assert.deepEqual([none.floor.alone, none.computers.length, peopleOf(none).length], [true, 1, 0])
 })
+
+test('uno sfondo perso dal browser non lascia mai la scia, e tornando si rifà tutto', async () => {
+  const { forget } = await import('./office/canvas.mjs')
+  const before = globalThis.document,
+    made = []
+  // una tela finta che ricorda che cosa ci si disegna; chi non dice di voler leggere finirebbe sulla scheda grafica
+  const canvas = () => {
+    const log = []
+    const ctx = new Proxy(
+      { fillStyle: '' },
+      {
+        get: (o, k) => o[k] ?? ((...a) => log.push([k, o.fillStyle, ...a])),
+        set: (o, k, v) => ((o[k] = v), true),
+      },
+    )
+    const c = { log, getContext: (_, how) => ((c.how ??= how ?? {}), ctx) }
+    made.push(c)
+    return c
+  }
+  globalThis.document = { createElement: canvas }
+  const full = ([what, color, ...at]) => what === 'fillRect' && /^#\w{6}$/.test(color) && at.join() === '0,0,640,296'
+  try {
+    const { drawScene } = await import('./office/view.mjs')
+    const state = makeState()
+    for (const c of state.computers) c.name = 'PC'
+    const screen = canvas(),
+      draw = time =>
+        drawScene(screen.getContext(), {
+          actors: new Map(),
+          bodies: [],
+          looks: new Map(),
+          people: [],
+          tables: new Map(),
+          problems: new Map(),
+          phases: [],
+          floats: [],
+          planes: [],
+          hiddenSheets: new Set(),
+          hiddenPulls: new Set(),
+          date: new Date(0),
+          state,
+          version: 1,
+          party: 0,
+          time,
+        })
+    made.length = 0
+    forget()
+    draw(1)
+    const first = made.length
+    assert.ok(first > 10)
+    assert.ok(made.every(c => c.how.willReadFrequently))
+    assert.ok(full(screen.log[0]))
+    // un attimo dopo si riusa tutto, ma il fotogramma riparte comunque dal fondo pieno
+    screen.log.length = 0
+    draw(1.01)
+    assert.equal(made.length, first)
+    assert.ok(full(screen.log[0]))
+    forget()
+    draw(1.02)
+    assert.equal(made.length, first * 2)
+  } finally {
+    forget()
+    globalThis.document = before
+  }
+})

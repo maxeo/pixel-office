@@ -33,6 +33,7 @@ Nella cartella `office/`:
 | `plan.mjs` | la pianta: misure, mobili, posti, passaggi |
 | `view.mjs` | un fotogramma: che cosa va davanti e che cosa dietro |
 | `furniture.mjs`, `sprites.mjs`, `font.mjs` | i disegni |
+| `canvas.mjs` | i disegni tenuti da parte: dove stanno e quando si rifanno |
 | `overlay.mjs`, `bubbles.mjs`, `phrases.mjs` | schede, fumetti ed elenco; le parole |
 | `schedule.mjs` | le automazioni a parole |
 | `tower.mjs` | il palazzo |

@@ -33,6 +33,7 @@ In the `office/` folder:
 | `plan.mjs` | the floor plan: sizes, furniture, places, passages |
 | `view.mjs` | one frame: what goes in front and what behind |
 | `furniture.mjs`, `sprites.mjs`, `font.mjs` | the drawings |
+| `canvas.mjs` | the drawings kept aside: where they live and when they are redone |
 | `overlay.mjs`, `bubbles.mjs`, `phrases.mjs` | cards, bubbles and list; the words |
 | `schedule.mjs` | the automations in words |
 | `tower.mjs` | the tower |
