@@ -72,6 +72,8 @@ La **tacca bianca** è il tempo che manca all'azzeramento. Se la barra la supera
 | ▬ giallo | poco sotto, entro 10 punti |
 | ▼ rosso | fuori linea o finito |
 
+Un dato che T3 Code non rilegge da più di mezz'ora resta sul tabellone, **più spento**: è l'ultimo valore noto, senza tacca e senza segno, perché quelli dipendono dall'ora di adesso. La scheda dice di quando è. Un **trattino** nella barra è un dato che non c'è mai stato, o che non vale più perché nel frattempo il periodo si è azzerato.
+
 Il segno segue il periodo messo peggio. Barra gialla sotto il 25%, rossa sotto il 10%.
 
 ## Le automazioni

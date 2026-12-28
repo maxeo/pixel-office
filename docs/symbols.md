@@ -72,6 +72,8 @@ The **white notch** is the time left before the reset. If the bar goes past it, 
 | Yellow ▬ | just below, within 10 points |
 | Red ▼ | off track or used up |
 
+When T3 Code has not refreshed a figure for more than half an hour, it stays on the board, **dimmed**: it is the last known value, with no notch and no sign, because those depend on the present time. The card says how old it is. A **dash** in the bar is a figure that was never there, or that no longer holds because the period has reset since.
+
 The sign follows the worst period. The bar turns yellow below 25%, red below 10%.
 
 ## Automations

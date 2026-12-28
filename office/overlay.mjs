@@ -19,7 +19,7 @@ import {
 import { T, person } from '../lang/index.mjs'
 import { placeBubbles } from './bubbles.mjs'
 import { lastTouchOf, phaseOf } from './scene.mjs'
-import { ACCENT, OPERATION_ICONS, PHASE_ICONS, paceOf, timeLeft } from './furniture.mjs'
+import { ACCENT, OPERATION_ICONS, PHASE_ICONS, isOver, paceOf, timeLeft } from './furniture.mjs'
 import { chipOf } from './sprites.mjs'
 import { alarmOf, failed, leftText, scheduleText, whenText } from './schedule.mjs'
 import { doneKey } from './events.mjs'
@@ -100,6 +100,8 @@ const until = (at, now) => {
       : `${Math.floor(m / 1440)} ${T.card.day} ${Math.floor((m % 1440) / 60)} h`
 }
 const PACE = { on: 'ok', near: 'warn', off: 'bad' }
+/** Di quando è un dato vecchio; niente se è fresco o se non c'è mai stato. */
+const ageOf = (l, now) => (l.stale && l.windows.length ? (l.checkedAt ? T.card.dataAge(span(now - l.checkedAt)) : T.card.stale) : '')
 /** Il residuo di un abbonamento, una riga per periodo; quelli oltre i due soliti portano il loro nome. */
 function limitHtml(l, now) {
   const rows = l.windows.map((w, i) => {
@@ -108,11 +110,13 @@ function limitHtml(l, now) {
           ? (T.card.windows[w.minutes] ?? (/month/i.test(w.label) ? T.card.windows[43200] : w.label))
           : w.label,
       level = w.left < 10 ? 'bad' : w.left < 25 ? 'warn' : ''
+    if (isOver(l, w, now))
+      return `<div class="row small"><span>${safe(name)}</span><span><b>–</b> · ${T.card.reset}</span></div><div class="bar"></div>`
     const pace = paceOf(w, now),
       [tone, word] = l.stale ? [] : !w.left ? ['bad', T.card.pace.out] : pace ? [PACE[pace], T.card.pace[pace]] : []
-    return `<div class="row small"><span>${safe(name)}${word ? ` <span class="${tone}">${word}</span>` : ''}</span><span><b class="${level}">${w.left}%</b> · ${w.resetsAt > now ? T.card.resets(until(w.resetsAt, now)) : T.card.reset}</span></div><div class="bar ${level}"><i style="width:${w.left}%"></i>${w.resetsAt > now && timeLeft(w, now) !== null ? `<u style="left:${timeLeft(w, now).toFixed(1)}%"></u>` : ''}</div>`
+    return `<div class="row small"><span>${safe(name)}${word ? ` <span class="${tone}">${word}</span>` : ''}</span><span><b class="${level}">${w.left}%</b>${w.resetsAt > now ? ` · ${T.card.resets(until(w.resetsAt, now))}` : ''}</span></div><div class="bar ${level}${l.stale ? ' old' : ''}"><i style="width:${w.left}%"></i>${!l.stale && w.resetsAt > now && timeLeft(w, now) !== null ? `<u style="left:${timeLeft(w, now).toFixed(1)}%"></u>` : ''}</div>`
   })
-  return `<div class="item"><div>${badge(l)} ${safe([l.provider, l.account].filter(Boolean).join(' '))}${l.stale ? ` · <span class="warn">${T.card.stale}</span>` : ''}</div>${rows.join('') || `<div class="small">${T.card.noLimits}</div>`}</div>`
+  return `<div class="item"><div>${badge(l)} ${safe([l.provider, l.account].filter(Boolean).join(' '))}${ageOf(l, now) ? ` · <span class="warn">${ageOf(l, now)}</span>` : ''}</div>${rows.join('') || `<div class="small">${T.card.noLimits}</div>`}</div>`
 }
 /** Quello che dice il registro: da quanto, con chi, l'ultima attività e le PR. */
 function registryHtml(p, now) {
@@ -124,16 +128,20 @@ function registryHtml(p, now) {
   return `<div class="item small">${p.since ? (T.card.since[p.status]?.(span(now - p.since), safe(person)) ?? '') : ''}${p.awaiting ? ` · ${T.card.awaiting(span(now - p.awaiting), safe(person))}` : ''}<br>${T.card.lastActivity(span(now - p.last))}<br>${badge(p)} ${safe([[p.provider, p.account].filter(Boolean).join(' '), p.model, p.effort && T.card.effort(p.effort)].filter(Boolean).join(' · '))}${pulls ? `<br>${T.card.linkedPulls}: ${pulls}` : ''}</div>${p.title && p.title !== p.name ? `<div class="item small">${T.card.conversation(safe(p.title))}</div>` : ''}`
 }
 /** In breve, nella scheda di chi usa quell'abbonamento. */
-function leftHtml(state, p) {
+function leftHtml(state, p, now) {
   const l = p.provider && state.limits?.find(l => l.instance === p.instance)
   return l
     ? `<div class="item small">${T.card.left}: ${
         l.windows
           .filter(w => T.card.windows[w.minutes])
           .filter((w, i, all) => all.findIndex(x => x.minutes === w.minutes) === i)
-          .map(w => `<b class="${w.left < 10 ? 'bad' : w.left < 25 ? 'warn' : ''}">${w.left}%</b> ${T.card.inWindow[w.minutes]}`)
+          .map(w =>
+            isOver(l, w, now)
+              ? `<b>–</b> ${T.card.inWindow[w.minutes]}`
+              : `<b class="${w.left < 10 ? 'bad' : w.left < 25 ? 'warn' : ''}">${w.left}%</b> ${T.card.inWindow[w.minutes]}`,
+          )
           .join(', ') || T.card.unknown
-      }${l.stale ? ` <span class="warn">(${T.card.stale})</span>` : ''}</div>`
+      }${ageOf(l, now) ? ` <span class="warn">(${ageOf(l, now)})</span>` : ''}</div>`
     : ''
 }
 /** Un'icona della stanza, uguale pixel per pixel, dentro una scheda. */
@@ -245,7 +253,7 @@ export function cardOf(id, { state, people, bodies, problems, phases = [] }, now
     const tasks = mine.map(b => b.task).filter(Boolean),
       open = problem && !tasks.some(t => t.item.failed)
     return `<h2>${safe(p.name)}</h2><div class="small">${safe(roleText(p, people))}${p.what ? ` · ${safe(p.what)}` : ''}</div><div class="work">${signOf(p, mine[0].work)}${safe(workText(state, p, mine[0].work, people))}</div>
-${registryHtml(p, now)}${tasks.map(t => taskHtml(t, now)).join('')}${leftHtml(state, p)}${open ? `<div class="item"><div class="small"><span class="sign bad">!</span> ${T.card.openError(safe(problem.text))}</div>${fallen(problem) || (problem.turn ? '' : `<div class="fallen">${T.card.buildFailed}</div>`)}</div>` : ''}${filesHtml(state, p, now)}`
+${registryHtml(p, now)}${tasks.map(t => taskHtml(t, now)).join('')}${leftHtml(state, p, now)}${open ? `<div class="item"><div class="small"><span class="sign bad">!</span> ${T.card.openError(safe(problem.text))}</div>${fallen(problem) || (problem.turn ? '' : `<div class="fallen">${T.card.buildFailed}</div>`)}</div>` : ''}${filesHtml(state, p, now)}`
   }
   if (kind === 'limits')
     return state.limits?.length
@@ -466,9 +474,9 @@ export function renderList(scene) {
                     `${l.account || l.provider}: ${
                       l.windows
                         .filter(w => T.card.windows[w.minutes])
-                        .map(w => `${w.left}% ${low(T.card.windows[w.minutes])}`)
+                        .map(w => `${isOver(l, w, state.now) ? '–' : `${w.left}%`} ${low(T.card.windows[w.minutes])}`)
                         .join(', ') || T.card.unknown
-                    }${l.stale ? T.list.stale : ''}`,
+                    }${ageOf(l, state.now) ? `, ${ageOf(l, state.now)}` : ''}`,
                 )
                 .join('; '),
             ),

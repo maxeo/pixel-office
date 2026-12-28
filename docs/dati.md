@@ -26,6 +26,8 @@ Dal registro di T3 Code e dai file dei consumi non si leggono mai:
 
 Si mostrano invece i titoli delle conversazioni, i nomi dei progetti, il fornitore e il modello.
 
+**I consumi.** T3 Code riscrive i suoi file quando vuole: la pagina legge anche l'ora dell'ultimo controllo (`checkedAt`) e quella dell'azzeramento (`resetsAt`). Dopo 30 minuti il dato è vecchio: si mostra spento, con la sua età. Se nel frattempo il periodo si è azzerato, il numero non vale più e non si mostra.
+
 **I processi.** Solo con `builds`, la pagina chiede a Windows l'elenco dei processi di Git Bash con le loro righe di comando: è l'unico modo per sapere quale build è in corso. Le righe non si conservano: di ogni processo restano numero, processo che l'ha avviato, cartella di lavoro ed emulatore usato. Di una build restano solo i compiti di Gradle riconosciuti (`assembleDebug`, `lint`…) e quanti filtri `--tests` ci sono. I valori delle opzioni, che possono essere password, non arrivano né in pagina né su disco. Un caso resta scoperto: un valore con spazi in cui una parola ha proprio la forma di un compito viene preso per un compito: quella parola si vede nella pagina e resta anche su disco, in `.data/history.json`.
 
 ## Il registro di T3 Code

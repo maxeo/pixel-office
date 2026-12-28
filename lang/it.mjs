@@ -255,7 +255,8 @@ export const IT = {
     day: 'g',
     pace: { on: '▲ in linea', near: '▬ poco sotto', off: '▼ fuori linea', out: '▼ finito' },
     resets: x => `azzera fra ${x}`,
-    reset: 'azzerato, dato in arrivo',
+    reset: 'azzerato, manca il dato nuovo',
+    dataAge: ago => `dato di ${ago} fa`,
     stale: 'non aggiornato',
     noLimits: 'Nessun dato',
     since: {
@@ -358,7 +359,6 @@ export const IT = {
     openError: '. Errore aperto',
     tasks: 'Automazioni',
     limits: 'Abbonamenti',
-    stale: ', non aggiornato',
     computers: 'Computer',
     computer: (cpu, builds, emulators) =>
       `processore ${cpu === null ? 'non letto' : `${cpu}%`}, ${builds} build, ${one(emulators, 'emulatore', 'emulatori')}`,

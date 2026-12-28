@@ -470,10 +470,11 @@ export function demoState(t, base) {
       [null, 0],
     ].map(([session, week], i) => ({
       ...accounts()[i],
-      checkedAt: now,
-      stale: i === 3 && on(100),
+      // uno ha un dato vecchio, e a metà scena le sue 5 ore si azzerano
+      checkedAt: i === 3 ? base - 40 * MIN : now,
+      stale: i === 3,
       windows: [
-        { label: 'Sessione', minutes: 300, left: session, resetsAt: base + (70 + i * 45) * MIN },
+        { label: 'Sessione', minutes: 300, left: session, resetsAt: i === 3 ? base + 100000 : base + (70 + i * 45) * MIN },
         { label: 'Settimana', minutes: 10080, left: week, resetsAt: base + (3000 + i * 900) * MIN },
         ...(i === 4 ? [{ label: 'Monthly', minutes: 43200, length: 44640, left: 58, resetsAt: base + 23.6 * 1440 * MIN }] : []),
       ].filter(w => w.left !== null),

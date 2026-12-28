@@ -28,10 +28,10 @@ import { compareStates, operationsBetween, talkNews } from './office/events.mjs'
 import { BossScenes, variantOf } from './office/boss.mjs'
 import { Actor } from './office/actors.mjs'
 import { chipOf, contrast, paint } from './office/sprites.mjs'
-import { paceOf, timeLeft, worstPace } from './office/furniture.mjs'
+import { drawLimits, isOver, paceOf, timeLeft, worstPace } from './office/furniture.mjs'
 import { alarmOf, hourText, leftText, scheduleText, whenText } from './office/schedule.mjs'
 import { signBoxes } from './office/view.mjs'
-import { setLanguage, translate } from './lang/index.mjs'
+import { T, setLanguage, translate } from './lang/index.mjs'
 import { cardOf, phaseLabel, renderChart, renderList } from './office/overlay.mjs'
 import { renderTower } from './office/tower.mjs'
 import { looksOf } from './office/sprites.mjs'
@@ -1152,6 +1152,57 @@ test('la scheda di chi aspetta dice che cosa e da quanto, in tutte e due le ling
       setLanguage(language)
       assert.ok(card('capo').includes(agent), card('capo'))
       assert.ok(card('uff').includes(command) && card('uff').includes(since), card('uff'))
+    }
+  } finally {
+    setLanguage('it')
+  }
+})
+
+test('un abbonamento con dati vecchi si vede spento e senza passo; un periodo azzerato resta un trattino', () => {
+  const MIN = 60000,
+    limit = (windows, checked, stale) => ({ instance: 'x', provider: 'Codex', account: '', color: null, checkedAt: checked && NOW - checked * MIN, stale, windows }),
+    session = more => ({ label: 'S', minutes: 300, left: 73, resetsAt: NOW + 60 * MIN, ...more }),
+    week = { label: 'W', minutes: 10080, left: 41, resetsAt: NOW + 4000 * MIN },
+    gone = session({ resetsAt: NOW - 5 * MIN })
+  // vale quello letto dopo l'azzeramento, non quello letto prima
+  assert.deepEqual(
+    [isOver(limit([], 40), gone, NOW), isOver(limit([], 2), gone, NOW), isOver(limit([], 40), week, NOW), isOver(limit([], 40), { left: 5 }, NOW)],
+    [true, false, false, false],
+  )
+  assert.equal(worstPace(limit([{ ...gone, left: 0 }, week], 10, false), NOW), 'on')
+  // sul tabellone: colori usati per le barre
+  const colors = l => {
+    const used = [],
+      ctx = new Proxy({}, { get: (o, k) => (k === 'fillRect' ? () => used.push(o.fillStyle) : (o[k] ?? (() => {}))), set: (o, k, v) => ((o[k] = v), true) })
+    const before = globalThis.document
+    globalThis.document = { createElement: () => ({ getContext: () => ctx }) }
+    try {
+      drawLimits(ctx, { x: 0, y: 0, w: 198, h: 46 }, [l], () => ({ text: 'CO', back: '#000000', edge: '#000000', ink: '#ffffff' }), NOW)
+    } finally {
+      globalThis.document = before
+    }
+    return new Set(used)
+  }
+  const fresh = colors(limit([session(), week], 1, false)),
+    old = colors(limit([session(), week], 40, true)),
+    over = colors(limit([gone], 40, true)),
+    none = colors(limit([], null, true))
+  const [BRIGHT, DIM] = ['#4cc2b5', '#35625d']
+  assert.deepEqual([fresh, old, over, none].map(c => [c.has(BRIGHT), c.has(DIM)]), [[true, false], [false, true], [false, false], [false, false]])
+  // nella scheda
+  const card = l => cardOf('limits:all', { state: { limits: [l] }, people: [], bodies: [], problems: new Map() }, NOW)
+  try {
+    for (const [language, age, reset, empty, pace] of [
+      ['it', 'dato di 40 min fa', 'azzerato, manca il dato nuovo', 'Nessun dato', 'in linea'],
+      ['en', 'data from 40 min ago', 'reset, no new data yet', 'No data', 'on track'],
+    ]) {
+      setLanguage(language)
+      const html = card(limit([gone, week], 40, true))
+      assert.ok(html.includes(age) && html.includes(reset) && html.includes('41%'), html)
+      assert.ok(!html.includes('73%') && !html.includes(T.card.pace.off) && !html.includes('<u'), html)
+      assert.ok(card(limit([session()], 1, false)).includes(pace))
+      const never = card(limit([], null, true))
+      assert.ok(never.includes(empty) && !never.includes('warn'), never)
     }
   } finally {
     setLanguage('it')

@@ -250,7 +250,8 @@ export const EN = {
     day: 'd',
     pace: { on: '▲ on track', near: '▬ just below', off: '▼ off track', out: '▼ used up' },
     resets: x => `resets in ${x}`,
-    reset: 'reset, new data on its way',
+    reset: 'reset, no new data yet',
+    dataAge: ago => `data from ${ago} ago`,
     stale: 'not up to date',
     noLimits: 'No data',
     since: {
@@ -347,7 +348,6 @@ export const EN = {
     openError: '. Open error',
     tasks: 'Automations',
     limits: 'Subscriptions',
-    stale: ', not up to date',
     computers: 'Computers',
     computer: (cpu, builds, emulators) =>
       `processor ${cpu === null ? 'not read' : `${cpu}%`}, ${one(builds, 'build', 'builds')}, ${one(emulators, 'emulator', 'emulators')}`,

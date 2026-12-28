@@ -663,6 +663,8 @@ export function drawLaptop(ctx, d, on) {
   box(ctx, x + 5, y + 3, 2, 2, on ? C.run : '#2b3836')
 }
 
+/** Il periodo si è azzerato dopo l'ultima lettura: quel numero non vale più, e quello nuovo non si sa. */
+export const isOver = (l, w, now) => !!w.resetsAt && w.resetsAt <= now && !(l.checkedAt >= w.resetsAt)
 export const levelColor = left => (left < 10 ? C.bad : left < 25 ? C.warn : C.run)
 /** Quanto tempo manca all'azzeramento, da 0 a 100: se resta più abbonamento che tempo, si sta consumando piano. */
 export const timeLeft = (w, now) =>
@@ -677,15 +679,17 @@ export function paceOf(w, now) {
   return !w.left ? 'off' : w.left >= time ? 'on' : w.left >= time - 10 ? 'near' : 'off'
 }
 const PACE = { on: C.ok, near: C.warn, off: C.bad }
-/** Il passo peggiore fra quelli di un abbonamento. */
+/** Un dato vecchio ha gli stessi colori, spenti. */
+const FADED = { [C.run]: '#35625d', [C.warn]: '#6e5c35', [C.bad]: '#74413d', '#9aa8ee': '#535c7c' }
+/** Il passo peggiore fra quelli di un abbonamento; di un dato vecchio non si dice, perché dipende dall'ora di adesso. */
 export const worstPace = (l, now) => {
-  const all = l.stale ? [] : l.windows.map(w => paceOf(w, now))
+  const all = l.stale ? [] : l.windows.filter(w => !isOver(l, w, now)).map(w => paceOf(w, now))
   return ['off', 'near', 'on'].find(p => all.includes(p)) ?? null
 }
 
 /**
  * Il tabellone: per ogni abbonamento il segnale del passo e due barre, sopra le 5 ore e sotto la settimana, con quanto resta e
- * la tacca del tempo.
+ * la tacca del tempo. Un dato vecchio è spento e senza tacca; un trattino è un dato che non c'è, o non vale più.
  */
 export function drawLimits(ctx, p, list, chipOf, now) {
   const pitch = Math.floor((p.w - 1) / 3),
@@ -706,25 +710,28 @@ export function drawLimits(ctx, p, list, chipOf, now) {
       for (let k = 0; k < 5; k++)
         ctx.fillRect(x + 11 - (pace === 'on' ? k : 4 - k), y + 14 + k, (pace === 'on' ? k : 4 - k) * 2 + 1, 1)
     else ctx.fillRect(x + 7, y + 15, 9, 3)
-    const of = minutes => (l.stale ? null : l.windows.find(w => w.minutes === minutes)),
+    const of = minutes => l.windows.find(w => w.minutes === minutes),
+      valid = w => (w && !isOver(l, w, now) ? w : null),
       month = of(43200),
       bx = x + 24
-    drawGauge(ctx, bx, y, W, of(300), now)
-    drawGauge(ctx, bx, y + 11, W, of(10080), now)
-    if (month) drawMonth(ctx, bx, y + 21, W, month, now)
+    drawGauge(ctx, bx, y, W, valid(of(300)), now, l.stale)
+    drawGauge(ctx, bx, y + 11, W, valid(of(10080)), now, l.stale)
+    if (month) drawMonth(ctx, bx, y + 21, W, valid(month), now, l.stale)
   })
 }
 /**
  * Il mese, per chi ce l'ha: una striscia sottile di un altro colore, attaccata sotto la barra della settimana. Il numero sta
  * nella scheda.
  */
-function drawMonth(ctx, x, y, W, w, now) {
-  const fill = Math.round((W * w.left) / 100),
-    time = timeLeft(w, now),
-    mark = time === null ? null : Math.min(W - 1, Math.round((W * time) / 100))
+function drawMonth(ctx, x, y, W, w, now, old) {
   box(ctx, x, y, W + 2, 6, '#0b1211')
   box(ctx, x + 1, y + 1, W, 4, '#2d3b39')
-  box(ctx, x + 1, y + 1, fill, 4, w.left < 25 ? levelColor(w.left) : '#9aa8ee')
+  if (!w) return box(ctx, x + (W >> 1) - 1, y + 2, 4, 1, C.dim)
+  const fill = Math.round((W * w.left) / 100),
+    time = old ? null : timeLeft(w, now),
+    mark = time === null ? null : Math.min(W - 1, Math.round((W * time) / 100)),
+    color = w.left < 25 ? levelColor(w.left) : '#9aa8ee'
+  box(ctx, x + 1, y + 1, fill, 4, old ? FADED[color] : color)
   if (mark === null) return
   for (let k = fill; k < mark; k++)
     for (let r = 0; r < 4; r++) if ((k + r) % 3 === 0) box(ctx, x + 1 + k, y + 1 + r, 1, 1, PACE[paceOf(w, now)])
@@ -732,7 +739,7 @@ function drawMonth(ctx, x, y, W, w, now) {
   box(ctx, x + 1 + mark, y + 1, 1, 4, '#ffffff')
 }
 /** Una barra del residuo larga `W`, col numero dentro, la tacca del tempo e tratteggiato quello che manca per arrivarci. */
-function drawGauge(ctx, bx, by, W, w, now) {
+function drawGauge(ctx, bx, by, W, w, now, old) {
   box(ctx, bx, by, W + 2, 11, '#0b1211')
   box(ctx, bx + 1, by + 1, W, 9, '#2d3b39')
   if (!w) {
@@ -740,10 +747,11 @@ function drawGauge(ctx, bx, by, W, w, now) {
     return
   }
   const fill = w.left ? Math.max(1, Math.round((W * w.left) / 100)) : 0,
-    time = timeLeft(w, now),
+    time = old ? null : timeLeft(w, now),
     mark = time === null ? null : Math.min(W - 1, Math.round((W * time) / 100)),
-    state = paceOf(w, now)
-  box(ctx, bx + 1, by + 1, fill, 9, levelColor(w.left))
+    state = paceOf(w, now),
+    color = levelColor(w.left)
+  box(ctx, bx + 1, by + 1, fill, 9, old ? FADED[color] : color)
   // quello che manca per arrivare alla tacca
   if (mark !== null && fill < mark)
     for (let k = fill; k < mark; k++)
@@ -763,7 +771,7 @@ function drawGauge(ctx, bx, by, W, w, now) {
     at = spots.find(clear) ?? spots[0] ?? 3,
     full = at + tw <= fill + 1
   if (!full) box(ctx, bx + at - 1, by + 1, tw + 2, 9, '#2d3b39')
-  label(ctx, text, bx + at, by + 2, full ? C.ink : C.text)
+  label(ctx, text, bx + at, by + 2, full && !old ? C.ink : C.text)
   if (mark !== null) {
     box(ctx, bx + mark, by - 1, 3, 4, C.ink)
     box(ctx, bx + mark, by + 8, 3, 3, C.ink)
