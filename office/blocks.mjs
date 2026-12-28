@@ -22,8 +22,9 @@ export function viewOf({ width, height, touch = false }) {
   return width <= 700 || (width <= 1000 && height <= 480) ? 'phone' : 'wide'
 }
 /**
- * La stanza intera, la più grande che ci sta. Se manca un soffio a una misura intera si tolgono pochi pixel ai lati, e se la
- * si passa di poco ci si ferma lì: i disegni restano netti. Se no `smooth`: i pixel si mescolano, invece di saltarne qualcuno.
+ * La stanza intera, la più grande che ci sta. Se manca un soffio a una misura intera si tolgono pochi pixel ai lati, meno a
+ * destra dove finiscono le cifre dei crediti; se la si passa di poco ci si ferma lì: i disegni restano netti. Se no `smooth`: i
+ * pixel si mescolano, invece di saltarne qualcuno.
  */
 function wholeRoom(width, height, dpr) {
   const w = Math.floor(width * dpr + 1e-6),
@@ -39,7 +40,7 @@ function wholeRoom(width, height, dpr) {
     smooth: !sharp,
     width: wide / dpr,
     height: Math.round(HEIGHT * scale * dpr) / dpr,
-    blocks: [{ x: 0, w: WIDTH, left: sharp ? -Math.floor((WIDTH * sharp - wide) / 2) / dpr : 0, top: 0, scale }],
+    blocks: [{ x: 0, w: WIDTH, left: sharp ? -Math.floor((WIDTH * sharp - wide) * 0.7) / dpr : 0, top: 0, scale }],
   }
 }
 /** Metà dello spazio che un dito vuole attorno a quello che tocca, in pixel della pagina. */

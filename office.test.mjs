@@ -1344,8 +1344,9 @@ test('schermo piccolo: la stanza ci sta tutta, la più grande possibile, e a pix
         say = `${width}×${whole} ${dpr}`
       assert.equal(layout.split, false)
       assert.ok(layout.width <= width && layout.height <= height, say)
-      // si perde al massimo un pugno di pixel ai lati, mai sopra o sotto
-      assert.ok(-b.left <= 5 * b.scale + 1 && b.left + WIDTH * b.scale >= layout.width - 0.01, say)
+      // si perde al massimo un pugno di pixel ai lati, mai sopra o sotto; a destra pochissimi, lì finiscono le cifre dei crediti
+      const right = b.left + WIDTH * b.scale - layout.width
+      assert.ok(-b.left <= 7 * b.scale + 1 && right >= -0.01 && right <= 3 * b.scale + 1, say)
       assert.ok((WIDTH * b.scale - layout.width) / b.scale <= 10.01, say)
       assert.ok(Math.abs(layout.height - HEIGHT * b.scale) <= 1, say)
       // netta a misura intera, se no mescolata e coi bordi sui pixel dello schermo
@@ -1362,7 +1363,7 @@ test('schermo piccolo: la stanza ci sta tutta, la più grande possibile, e a pix
   // chi clicca prende la cosa giusta anche se il bordo è tagliato
   const layout = at(630, 420),
     on = toPage(layout, { x: 300, y: 100 })
-  assert.equal(on.x, 295)
+  assert.equal(on.x, 293)
   assert.deepEqual(toRoom(layout, 0, on.x - layout.blocks[0].left, on.y), { x: 300, y: 100, scale: 1 })
 })
 
