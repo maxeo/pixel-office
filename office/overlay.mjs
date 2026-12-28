@@ -48,16 +48,24 @@ const workWord = work => (typeof T.card.work[work] === 'function' ? T.card.work[
 
 /** Se non lavora a niente e non c'è nemmeno un dato sui suoi file, non si può dire che è fermo. */
 const unknown = (state, p, work) => (!p.status && work === 'lead') || (!p.status && work === 'idle' && !lastTouchOf(state, p))
-export const workText = (state, p, work) =>
+/** Che cosa aspetta, con le parole del registro: «un comando in background», «l'agente Ufficio». */
+const waitText = ({ jobs, agents }, people) =>
+  T.card.waitsFor([
+    ...jobs.map(j => (T.card.waitsJob[j.kind] ?? T.card.waitsJob.background_task)(j.n)),
+    ...(agents.length ? [T.card.waitsAgents(agents.map(id => people.find(x => x.id === id)?.short))] : []),
+  ])
+export const workText = (state, p, work, people = []) =>
   p.status === 'asks'
     ? workWord('asks')
     : p.role !== 'lead' && unknown(state, p, work)
       ? T.card.unknownWork
       : work === 'work' && p.operation
         ? T.card.operations[p.operation]
-        : p.status === 'done' && work === 'idle'
-          ? T.card.finished
-          : workWord(work)
+        : work === 'waits' && p.waiting
+          ? waitText(p.waiting, people)
+          : p.status === 'done' && work === 'idle'
+            ? T.card.finished
+            : workWord(work)
 
 function filesHtml(state, p, now) {
   if (p.status && !p.copies.length) return ''
@@ -236,7 +244,7 @@ export function cardOf(id, { state, people, bodies, problems, phases = [] }, now
     if (!p || !mine.length) return null
     const tasks = mine.map(b => b.task).filter(Boolean),
       open = problem && !tasks.some(t => t.item.failed)
-    return `<h2>${safe(p.name)}</h2><div class="small">${safe(roleText(p, people))}${p.what ? ` · ${safe(p.what)}` : ''}</div><div class="work">${signOf(p, mine[0].work)}${workText(state, p, mine[0].work)}</div>
+    return `<h2>${safe(p.name)}</h2><div class="small">${safe(roleText(p, people))}${p.what ? ` · ${safe(p.what)}` : ''}</div><div class="work">${signOf(p, mine[0].work)}${safe(workText(state, p, mine[0].work, people))}</div>
 ${registryHtml(p, now)}${tasks.map(t => taskHtml(t, now)).join('')}${leftHtml(state, p)}${open ? `<div class="item"><div class="small"><span class="sign bad">!</span> ${T.card.openError(safe(problem.text))}</div>${fallen(problem) || (problem.turn ? '' : `<div class="fallen">${T.card.buildFailed}</div>`)}</div>` : ''}${filesHtml(state, p, now)}`
   }
   if (kind === 'limits')
@@ -396,7 +404,7 @@ function node(scene, p, looks) {
     work = mine[0]?.work ?? 'idle',
     bad = scene.problems.has(`person:${p.id}`)
   const dot = unknown(scene.state, p, work) ? 'none' : p.status === 'asks' ? 'asks' : DOT[work],
-    text = workText(scene.state, p, work) + (mine.length > 1 ? T.list.jobs(mine.length) : '') + (bad ? T.list.withError : '')
+    text = workText(scene.state, p, work, scene.people) + (mine.length > 1 ? T.list.jobs(mine.length) : '') + (bad ? T.list.withError : '')
   return `<button class="node ${p.role}" type="button" data-id="${safe(`person:${p.id}`)}" title="${safe([`${p.name}: ${text}`, [p.provider, p.account].filter(Boolean).join(' '), p.model].filter(Boolean).join(' · '))}"><i class="dot ${dot}"></i><span style="--shirt:${looks.get(p.id).shirt}">${safe(p.short)}</span>${badge(p)}${bad ? '<b aria-hidden="true">!</b>' : ''}<em class="sr">${safe(text)}</em></button>`
 }
 export function renderChart(scene, looks) {

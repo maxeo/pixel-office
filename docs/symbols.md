@@ -30,7 +30,7 @@ The icon next to the head says what the agent is doing:
 | cloud | thinking |
 | two people | talking to another agent |
 | gear | using another tool |
-| hourglass | waiting for a result |
+| hourglass | waiting for a result: a background command or another agent. The card says which and for how long |
 | X | stopped by an error |
 
 Sentences in italics in the bubbles are jokes. The ones in bold are real data.

@@ -88,7 +88,7 @@ export function remarksOf(state, body, { touched, problem, person: who } = {}) {
     if (x.since) add('waiting', B.queued(span(now - x.since)))
   } else if (body.work === 'writing') {
     if (touched) add('writing', B.touched(span(now - touched)))
-  } else if (body.work === 'lead' && state.pulls.length) {
+  } else if ((body.work === 'lead' || (body.work === 'waits' && who?.role === 'lead')) && state.pulls.length) {
     const ready = state.pulls.filter(p => p.ok && !p.pending && !p.failed).length
     add('full', B.pullsReady(state.pulls.length, ready))
   }

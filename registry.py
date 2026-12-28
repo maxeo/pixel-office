@@ -5,6 +5,7 @@ from pathlib import Path
 
 P = 'orchestration_v2_projection_'
 ACTIVE = "('queued','preparing','starting','running','waiting')"
+OPEN = "('pending','queued','running','waiting')"
 LIMIT = 0.045  # secondi per giro: oltre, la lettura si interrompe da sola
 QUIET = 8  # secondi: ogni quanto si rilegge per intero un thread dove non lavora nessuno
 SLOW = 30  # lo stesso per quello che cambia di rado: progetti, conversazioni chiuse, PR, sforzo
@@ -29,9 +30,23 @@ QUERIES = {
         FROM {P}threads
         WHERE {field('lineage.rootThreadId')} = ? AND deleted_at IS NULL
         AND ({field('settledOverride')} IS NOT 'settled' OR updated_at > ?)""",
-    'agents': f"""SELECT subagent_id id, child_thread_id thread, status, updated_at updated
+    # un agente riceve più compiti, uno per riga: conta quello ancora aperto, non l'ultimo toccato (anche la consegna lo tocca)
+    'agents': f"""SELECT subagent_id id, child_thread_id thread, status, started_at started, updated_at updated
         FROM {P}subagents
-        WHERE child_thread_id = ? ORDER BY updated_at DESC LIMIT 1""",
+        WHERE child_thread_id = ? ORDER BY status IN {OPEN} DESC, updated_at DESC LIMIT 1""",
+    # i lavori in background che T3 aspetta dopo la fine del turno, con la sua stessa regola: di ognuno solo il genere e
+    # l'inizio, mai il comando né la descrizione. A sessione chiusa non aspetta più niente
+    'waits': f"""SELECT json_extract(b.value, '$.kind') kind,
+        (SELECT json_extract(i.payload_json, '$.startedAt') FROM {P}turn_items i
+          WHERE i.turn_item_id = json_extract(b.value, '$.itemId')) started
+        FROM {P}provider_threads p
+        JOIN {P}provider_sessions s ON s.provider_session_id = p.provider_session_id,
+        json_each(p.payload_json, '$.pendingBackgroundTasks') b
+        WHERE p.thread_id = ? AND s.status NOT IN ('stopped', 'error')
+        AND CASE WHEN json_valid(p.payload_json)
+          THEN json_array_length(p.payload_json, '$.pendingBackgroundTasks') > 0 ELSE 0 END
+        AND (json_extract(b.value, '$.awaited') = 1 OR json_extract(b.value, '$.kind') IN ('subagent', 'background_task'))
+        LIMIT 9""",
     'run': f"""SELECT run_id id, status, provider, requested_at requested, completed_at completed
         FROM {P}runs
         WHERE thread_id = ? ORDER BY ordinal DESC LIMIT 1""",
@@ -146,17 +161,18 @@ def read(path):
                 'run': first('run', i),
                 'item': (first('doing', i) if live else None) or first('item', i),
                 'asks': first('asks', i),
+                'waits': [] if live else optional('waits', i),
                 'authored': authored,
                 'answered': first('answered', authored['run']) if authored and authored['run'] else None,
                 'messages': rows('messages', i, stamp(300)),
                 'due': rows('due', i) if live else [],
             }
 
-        def tasks():
+        def optional(name, *args):
             try:
-                return rows('tasks')
+                return rows(name, *args)
             except sqlite3.OperationalError as e:
-                # una versione di T3 senza automazioni, o con colonne diverse: il palazzo funziona lo stesso
+                # una versione di T3 che non ha queste tabelle, o le ha diverse: il palazzo funziona lo stesso
                 if 'no such' in str(e):
                     return []
                 raise
@@ -192,7 +208,7 @@ def read(path):
         return {
             'threads': list(threads.values()),
             'closed': closed,
-            'tasks': kept('tasks', QUIET, tasks),
+            'tasks': kept('tasks', QUIET, lambda: optional('tasks')),
             'projects': projects,
             'ms': round((time.perf_counter() - started) * 1000, 1),
         }

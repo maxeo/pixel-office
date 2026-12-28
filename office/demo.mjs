@@ -143,6 +143,12 @@ function demoTower(t, base) {
     ...more,
   })
   const errand = { id: 'm-demo-sveglia', type: 'task', at: base + RING * 1000, to: 'regia', task: 'giro' }
+  /** Turno chiuso, ma aspetta: un comando in background, o i suoi agenti. */
+  const waits = (agents, at, jobs = agents.length ? [] : [{ kind: 'command', n: 1 }]) => [
+    'waits',
+    { since: base + at * 1000, waiting: { since: base + at * 1000, jobs, agents } },
+  ]
+  const calledBy = id => PEOPLE.filter(([x, , parent]) => parent === id && x !== 'sicurezza').map(([x]) => x)
   const working = i => ({ operation: DOING[(Math.floor(t / 8) + i) % DOING.length] })
   const state = (p, i) => {
     if (awaiting(p.id)) return ['works', { awaiting: awaiting(p.id), operation: 'think' }]
@@ -151,7 +157,9 @@ function demoTower(t, base) {
         ? ['works', { operation: 'read' }]
         : on(START, 48)
           ? ['works', { operation: 'command', since: base + START * 1000 }]
-          : ['agents']
+          : on(48, 120)
+            ? waits(calledBy('regia'), 48)
+            : ['agents']
     if (p.id === 'copie' && on(64, 88)) return ['asks', { since: base + 64000 }]
     if (p.id === 'sicurezza')
       return on(88, 108)
@@ -160,7 +168,7 @@ function demoTower(t, base) {
           ? ['works', working(i)]
           : ['done', { since: base - 2 * MIN }]
     if (p.id === 'esportazione' && t >= 150) return ['done', { since: base + 150000 }]
-    if (p.id === 'dispositivi' || (p.id === 'schermate' && t < 26)) return ['waits']
+    if (p.id === 'dispositivi' || (p.id === 'schermate' && t < 26)) return waits([], -90)
     return p.id === 'archivio' ? ['agents'] : ['works', working(i)]
   }
   const team = PEOPLE.filter(([id]) => !(id === 'esportazione' && (t < 30 || t >= 172))).map(([id, role, parent, copies], i) => {
@@ -175,7 +183,7 @@ function demoTower(t, base) {
       [
         lead('cuffie', 'works', { ...working(3), pulls: [{ number: 12, url: 'https://example.com/12' }] }),
         helper('disegno', 'cuffie', 'works', working(1)),
-        helper('misure', 'cuffie', on(70) ? 'waits' : 'works', on(70) ? {} : working(5)),
+        helper('misure', 'cuffie', ...(on(70) ? waits([], 70) : ['works', working(5)])),
       ],
       { at: now - 3000 },
     ),

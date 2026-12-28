@@ -222,6 +222,19 @@ export const EN = {
       answer: who => (who ? `Answering ${who}` : 'Writing the answer'),
       idle: 'Nothing going on',
     },
+    waitsFor: list => `Waiting for ${and(list)}`,
+    waitsJob: {
+      command: n => (n === 1 ? 'a background command' : `${n} background commands`),
+      monitor: n => (n === 1 ? 'a background check' : `${n} background checks`),
+      subagent: n => (n === 1 ? 'a helper' : `${n} helpers`),
+      background_task: n => (n === 1 ? 'a background job' : `${n} background jobs`),
+    },
+    waitsAgents: names =>
+      names.length === 1 && names[0]
+        ? `agent ${names[0]}`
+        : names.length > 3 || names.some(n => !n)
+          ? one(names.length, 'other agent', 'agents')
+          : `agents ${and(names)}`,
     noOwnData: 'Leaves no data of their own: only the role shows up here.',
     filesUnknown: 'Last file change: not known',
     throughHelpers: 'Works through helpers: no data of their own',

@@ -1130,3 +1130,30 @@ test('uno sfondo perso dal browser non lascia mai la scia, e tornando si rifà t
     globalThis.document = before
   }
 })
+
+test('la scheda di chi aspetta dice che cosa e da quanto, in tutte e due le lingue', () => {
+  const people = [
+    { id: 'capo', name: 'Capotavola', short: 'Capotavola', role: 'lead', copies: [], pulls: [], status: 'waits', since: NOW - 600000, last: NOW },
+    { id: 'uff', name: 'Uffi<b>cio', short: 'Uffi<b>cio', role: 'main', parent: 'capo', copies: [], pulls: [], status: 'waits', last: NOW },
+  ]
+  people[0].waiting = { since: NOW - 600000, jobs: [], agents: ['uff'] }
+  people[1].since = NOW - 86000
+  people[1].waiting = { since: NOW - 86000, jobs: [{ kind: 'command', n: 1 }], agents: [] }
+  const state = { ...makeState(), team: people, floor: { id: 'x', people, tasks: [] }, talk: { events: [] } },
+    bodies = placeBodies(state, people),
+    card = id => cardOf(`person:${id}`, { state, people, bodies, problems: new Map() }, NOW)
+  // resta alla scrivania, non va a prendere il caffè, e non è un avviso per la persona
+  assert.deepEqual(bodies.map(b => [b.work, b.place.area, b.asks]), [['waits', 'lead', false], ['waits', 'big', false]])
+  try {
+    for (const [language, agent, command, since] of [
+      ['it', 'Aspetta l’agente Uffi&lt;b&gt;cio', 'Aspetta un comando in background', 'Aspetta da 1 min'],
+      ['en', 'Waiting for agent Uffi&lt;b&gt;cio', 'Waiting for a background command', 'Waiting for 1 min'],
+    ]) {
+      setLanguage(language)
+      assert.ok(card('capo').includes(agent), card('capo'))
+      assert.ok(card('uff').includes(command) && card('uff').includes(since), card('uff'))
+    }
+  } finally {
+    setLanguage('it')
+  }
+})

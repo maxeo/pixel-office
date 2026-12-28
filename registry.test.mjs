@@ -24,13 +24,15 @@ const NO_PYTHON = (() => {
 const SECRET = 'TESTO-RISERVATO'
 
 /** Un registro finto: stesse tabelle, contenuto inventato. */
-function fakeDatabase(file) {
+function fakeDatabase(file, more) {
   const threads = [],
     runs = [],
     subagents = [],
     messages = [],
     items = [],
-    requests = []
+    requests = [],
+    sessions = [],
+    background = []
   const thread = (id, title, created, more = {}) =>
     threads.push([
       id,
@@ -67,8 +69,25 @@ function fakeDatabase(file) {
     ])
   const message = (id, thread, run, when, payload) =>
     messages.push([id, thread, run, 'user', ago(when), ago(when), JSON.stringify({ text: SECRET, ...payload })])
-  const agent = (id, parent, child, status) =>
-    subagents.push([id, parent, child, status, ago(100), JSON.stringify({ prompt: SECRET })])
+  const agent = (id, parent, child, status, started = 100, updated = started) =>
+    subagents.push([id, parent, child, status, ago(started), ago(updated), JSON.stringify({ prompt: SECRET })])
+  /** I lavori lasciati in background da un thread: [genere, atteso, da quanti secondi]. */
+  const leaves = (thread, session, ...jobs) => {
+    sessions.push([`s-${thread}`, session])
+    const list = jobs.map(([kind, awaited, since], n) => {
+      items.push([
+        `${thread}-b${n}`,
+        thread,
+        n,
+        'command_execution',
+        'completed',
+        ago(since),
+        JSON.stringify({ startedAt: ago(since), input: SECRET }),
+      ])
+      return { kind, ...(awaited && { awaited }), itemId: `${thread}-b${n}`, taskId: SECRET, command: SECRET, description: SECRET }
+    })
+    background.push([`p-${thread}`, thread, `s-${thread}`, JSON.stringify({ pendingBackgroundTasks: list })])
+  }
   thread('casa', 'Casa', 9000, {
     pulls: [{ number: 7, repository: 'x/y', url: 'https://example.com/7', linkedAt: ago(5), snapshot: { title: SECRET } }],
   })
@@ -132,6 +151,7 @@ function fakeDatabase(file) {
   task('fermo', 0, { type: 'fixed_time', timeOfDay: '09:00', weekdays: [1, 2] }, 't:foto', null, null, 'never')
   task('sola', 1, { type: 'webhook', signature: { secret: SECRET }, filters: [{ value: SECRET }] }, null, null, null, 'never')
   task('chiusa', 1, { type: 'once', runAt: ago(-60) }, 'chiuso4', -60, null, 'never')
+  more?.({ thread, run, agent, leaves })
   const P = 'orchestration_v2_projection_'
   const script = `import json,sqlite3,sys
 d=json.load(sys.stdin); db=sqlite3.connect(sys.argv[1]); P='${P}'
@@ -139,7 +159,9 @@ db.execute('PRAGMA journal_mode=WAL')
 db.executescript(f'''
 CREATE TABLE {P}threads(thread_id TEXT PRIMARY KEY,project_id,title,created_at,updated_at,provider_instance_id,payload_json,archived_at,deleted_at);
 CREATE TABLE {P}runs(run_id TEXT PRIMARY KEY,thread_id,ordinal,provider,status,requested_at,completed_at,payload_json);
-CREATE TABLE {P}subagents(subagent_id TEXT PRIMARY KEY,thread_id,child_thread_id,status,updated_at,payload_json);
+CREATE TABLE {P}subagents(subagent_id TEXT PRIMARY KEY,thread_id,child_thread_id,status,started_at,updated_at,payload_json);
+CREATE TABLE {P}provider_sessions(provider_session_id TEXT PRIMARY KEY,status);
+CREATE TABLE {P}provider_threads(provider_thread_id TEXT PRIMARY KEY,thread_id,provider_session_id,payload_json);
 CREATE TABLE {P}messages(message_id TEXT PRIMARY KEY,thread_id,run_id,role,created_at,updated_at,payload_json);
 CREATE TABLE {P}turn_items(turn_item_id TEXT PRIMARY KEY,thread_id,ordinal,type,status,updated_at,payload_json);
 CREATE TABLE {P}runtime_requests(runtime_request_id TEXT PRIMARY KEY,thread_id,kind,status,created_at,payload_json);
@@ -156,6 +178,8 @@ db.commit(); db.close()`
       messages,
       turn_items: items,
       runtime_requests: requests,
+      provider_sessions: sessions,
+      provider_threads: background,
       scheduled_tasks: tasks,
     }),
     env: { ...process.env, PYTHONUTF8: '1' },
@@ -199,12 +223,13 @@ test('registro finto: persone, stati, messaggi e nessun testo riservato', { skip
   assert.deepEqual(
     casa.people.map(p => [p.short, p.role, p.parent, p.status, p.operation]),
     [
-      ['Regia', 'lead', null, 'agents', null],
+      ['Regia', 'lead', null, 'waits', null],
       ['Foto', 'main', 'casa', 'works', 'write'],
       ['Prove', 'helper', 'foto', 'waits', null],
       ['Chiede', 'main', 'casa', 'asks', null],
     ],
   )
+  assert.deepEqual(casa.people[0].waiting, { since: NOW - 100000, jobs: [], agents: ['foto', 'chiede'] })
   assert.deepEqual(casa.people[1].copies, ['foto-1'])
   assert.deepEqual(casa.people[0].pulls, [{ number: 7, url: 'https://example.com/7' }])
   assert.equal(altro.people[0].status, 'error')
@@ -246,6 +271,56 @@ test('registro finto: persone, stati, messaggi e nessun testo riservato', { skip
   )
   assert.equal(tower.boss, 'casa')
   assert.deepEqual([tower.closed, tower.floors.some(f => f.name.startsWith('Chiuso')), 'free' in tower], [5, false, false])
+})
+
+test('chi ha chiuso il turno ma aspetta un comando o un agente è in attesa, finché T3 lo aspetta', { skip: NO_PYTHON }, async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-'))
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 }))
+  const look = async (name, more) => {
+    const file = path.join(folder, name).replaceAll('\\', '/')
+    fakeDatabase(file, more)
+    const registry = new Registry(PYTHON, path.join(HERE, 'registry.py'), file)
+    const raw = await registry.read(),
+      gone = new Promise(r => registry.child.once('exit', r))
+    registry.stop()
+    await gone
+    assert.ok(raw.threads, JSON.stringify(raw))
+    assert.ok(!JSON.stringify(raw).includes(SECRET))
+    const { floors } = buildFloors(raw, { now: NOW })
+    return id => floors.flatMap(f => f.people).find(p => p.id === id)
+  }
+  // il capo aspetta l'ufficio, che ha finito il turno e aspetta un comando; il server di prova acceso non conta
+  const scene =
+    (session, jobs, open) =>
+    ({ thread, run, agent, leaves }) => {
+      thread('capo', 'Capo', 900)
+      run('capo', 1, 'completed', 700, 600)
+      thread('t:ufficio', 'Ufficio', 800, { parent: 'capo', root: 'capo' })
+      run('t:ufficio', 1, 'completed', 500, 90)
+      // la consegna del compito di prima è stata toccata dopo l'inizio di quello nuovo
+      agent('u1', 'capo', 't:ufficio', 'completed', 800, 500)
+      agent('u2', 'capo', 't:ufficio', open ? 'running' : 'completed', 510, 510)
+      leaves('t:ufficio', session, ...jobs)
+      thread('solo', 'Da solo', 700)
+      run('solo', 1, 'completed', 400, 300)
+      leaves('solo', session, ...jobs.map(([kind, , since]) => [kind, false, since]))
+    }
+  let who = await look('attesa.sqlite', scene('ready', [['command', true, 95], ['command', false, 400]], true))
+  assert.deepEqual([who('capo').status, who('capo').waiting], ['waits', { since: NOW - 510000, jobs: [], agents: ['ufficio'] }])
+  assert.deepEqual(
+    [who('ufficio').status, who('ufficio').waiting, who('ufficio').since],
+    ['waits', { since: NOW - 95000, jobs: [{ kind: 'command', n: 1 }], agents: [] }, NOW - 95000],
+  )
+  assert.deepEqual([who('solo').status, who('solo').waiting], ['done', null])
+  // un aiutante interno si aspetta sempre, anche se nessuno lo ha detto
+  who = await look('aiutante.sqlite', scene('ready', [['subagent', true, 95]], true))
+  assert.equal(who('solo').status, 'waits')
+  // finito il lavoro e chiuso il compito, l'attesa sparisce
+  who = await look('finita.sqlite', scene('ready', [], false))
+  assert.deepEqual([who('capo').status, who('ufficio').status, who('capo').waiting], ['done', 'done', null])
+  // e anche se la sessione si è chiusa lasciando l'elenco pieno
+  who = await look('chiusa.sqlite', scene('stopped', [['command', true, 95]], false))
+  assert.deepEqual([who('capo').status, who('ufficio').status], ['done', 'done'])
 })
 
 test('registro con uno schema diverso o assente: un errore, non un blocco', { skip: NO_PYTHON }, async t => {

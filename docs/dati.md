@@ -39,6 +39,13 @@ Lo legge `registry.py`, un processo a parte che lo apre in sola lettura, chiede 
 
 Il registro lavora in modalità WAL: chi legge non ferma chi scrive. Accanto al database ci sono due file di servizio, `-wal` e `-shm`. SQLite usa il secondo per segnare chi sta leggendo, e se mancano può crearli anche in sola lettura: il contenuto del database non cambia. Se il registro non è in WAL, la pagina non lo legge e lo dice.
 
+**Chi aspetta.** Un agente può chiudere il turno e aspettare lo stesso. Il registro lo dice in due posti, e la pagina segue la regola di T3 Code:
+
+- *un compito dato a un altro agente*: la riga dell'agente chiamato (`subagents`) è ancora aperta. Si leggono stato e inizio (`started_at`), per dire da quanto;
+- *un lavoro in background*: è nell'elenco `pendingBackgroundTasks` di `provider_threads`, e T3 lo aspetta. Si leggono il genere (`kind`), se è atteso (`awaited`) e il codice della voce (`itemId`), che serve solo a trovarne l'inizio (`startedAt`). Il comando e la sua descrizione stanno nello stesso elenco, ma non escono dalla richiesta.
+
+L'attesa finisce quando T3 toglie il lavoro dall'elenco o chiude il compito; al riavvio svuota l'elenco da solo. Se la sessione dell'agente (`status` di `provider_sessions`) è chiusa, l'elenco non conta. Un comando lasciato acceso che nessuno aspetta, come un server di prova, non è un'attesa.
+
 Un messaggio conta come scritto dalla persona solo se il registro lo dice. Notifiche, automazioni e messaggi fra agenti no.
 
 ## Build

@@ -39,6 +39,13 @@ It does show conversation titles, project names, provider and model.
 
 The database works in WAL mode: a reader does not stop a writer. Next to it there are two service files, `-wal` and `-shm`. SQLite uses the second to note who is reading, and if they are missing it can create them even when read-only: the content of the database does not change. If the database is not in WAL mode, the page does not read it and says so.
 
+**Who is waiting.** An agent can end its turn and still be waiting. The database says so in two places, and the page follows T3 Code's own rule:
+
+- *a task given to another agent*: the row of the called agent (`subagents`) is still open. The page reads its status and start (`started_at`), to say for how long;
+- *a background job*: it is in the `pendingBackgroundTasks` list of `provider_threads`, and T3 is waiting for it. The page reads its kind (`kind`), whether it is awaited (`awaited`) and the id of its item (`itemId`), used only to find when it started (`startedAt`). The command and its description are in the same list, but never leave the query.
+
+The wait ends when T3 removes the job from the list or closes the task; on restart T3 empties the list by itself. If the agent's session (`status` in `provider_sessions`) is closed, the list does not count. A command left running that nobody waits for, such as a test server, is not a wait.
+
 A message counts as written by the person only if the database says so. Notifications, automations and messages between agents do not.
 
 ## Builds

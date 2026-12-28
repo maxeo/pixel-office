@@ -227,6 +227,19 @@ export const IT = {
       answer: who => (who ? `Risponde a ${who}` : 'Scrive la risposta'),
       idle: 'Niente in corso',
     },
+    waitsFor: list => `Aspetta ${and(list)}`,
+    waitsJob: {
+      command: n => (n === 1 ? 'un comando in background' : `${n} comandi in background`),
+      monitor: n => (n === 1 ? 'un controllo in background' : `${n} controlli in background`),
+      subagent: n => (n === 1 ? 'un suo aiutante' : `${n} suoi aiutanti`),
+      background_task: n => (n === 1 ? 'un lavoro in background' : `${n} lavori in background`),
+    },
+    waitsAgents: names =>
+      names.length === 1 && names[0]
+        ? `l’agente ${names[0]}`
+        : names.length > 3 || names.some(n => !n)
+          ? one(names.length, 'altro agente', 'agenti')
+          : `gli agenti ${and(names)}`,
     noOwnData: 'Non lascia dati suoi: qui si vede solo il suo ruolo.',
     filesUnknown: 'Ultima modifica ai file: non si sa',
     throughHelpers: 'Lavora attraverso i suoi aiutanti: di suo non ci sono dati',

@@ -43,8 +43,12 @@ export const operationOf = item =>
       ? (TOOLS.find(([p]) => p.test(item.tool ?? ''))?.[1] ?? 'tool')
       : (TYPES[item.type] ?? 'think')
 
-/** Lo stato vero di un thread; `busyKids` dice se lavora qualcuno chiamato da lui. */
-function statusOf(t, busyKids, now) {
+const OPEN = ['pending', 'queued', 'running', 'waiting']
+/**
+ * Lo stato vero di un thread; `busyKids` dice se lavora qualcuno chiamato da lui, `owed` se il compito che gli ha dato è
+ * ancora aperto: allora lo aspetta, come in T3.
+ */
+function statusOf(t, busyKids, owed, now) {
   const asking =
     t.item &&
     ['user_input_request', 'secret_request', 'link_request'].includes(t.item.type) &&
@@ -52,10 +56,23 @@ function statusOf(t, busyKids, now) {
   if (t.asks || asking) return 'asks'
   if (t.live) return t.live.status === 'waiting' ? 'waits' : t.live.status === 'queued' ? 'queued' : 'works'
   if (t.run?.status === 'failed' && now - (time(t.run.completed) ?? 0) < STALE) return 'error'
+  if (t.waits?.length || owed) return 'waits'
   if (busyKids) return 'agents'
   // un aiutante interno del fornitore non ha turni suoi: conta lo stato con cui è stato chiamato
   if (!t.run && t.agent?.status === 'running') return 'works'
-  return t.agent && ['pending', 'queued', 'running', 'waiting'].includes(t.agent.status) ? 'waits' : 'done'
+  return OPEN.includes(t.agent?.status) ? 'waits' : 'done'
+}
+const BUSY = ['works', 'waits', 'agents', 'asks', 'queued']
+/** Che cosa aspetta chi è in attesa, e da quando: lavori in background contati per genere, e agenti; null se non si sa. */
+function waitingOf(t, owing) {
+  const jobs = t.waits ?? [],
+    since = [...jobs, ...owing.map(k => k.agent)].map(x => time(x.started)).filter(Boolean)
+  if (!jobs.length && !owing.length) return null
+  return {
+    since: since.length ? Math.min(...since) : null,
+    jobs: [...Map.groupBy(jobs, j => j.kind)].map(([kind, list]) => ({ kind, n: list.length })),
+    agents: owing.map(k => shortId(k.id)),
+  }
 }
 const lastOf = t =>
   Math.max(
@@ -138,6 +155,7 @@ export function buildFloors(raw, { settings = {}, team = [], branches = new Map(
     )
   const agents = new Map(raw.threads.filter(t => t.agent).map(t => [t.agent.id, shortId(t.id)]))
   const status = new Map(),
+    owingOf = t => (kids.get(t.id) ?? []).filter(k => OPEN.includes(k.agent?.status) && BUSY.includes(statusFor(k))),
     statusFor = t => {
       if (!status.has(t.id)) {
         status.set(t.id, 'done')
@@ -145,7 +163,8 @@ export function buildFloors(raw, { settings = {}, team = [], branches = new Map(
           t.id,
           statusOf(
             t,
-            (kids.get(t.id) ?? []).some(k => ['works', 'waits', 'agents', 'asks', 'queued'].includes(statusFor(k))),
+            (kids.get(t.id) ?? []).some(k => BUSY.includes(statusFor(k))),
+            owingOf(t).length > 0,
             now,
           ),
         )
@@ -169,7 +188,8 @@ export function buildFloors(raw, { settings = {}, team = [], branches = new Map(
   const person = (t, parent, depth, main) => {
     const k = main && depth ? known.get(t.id) : null,
       s = statusFor(t),
-      live = s === 'works'
+      live = s === 'works',
+      waiting = s === 'waits' && !t.live ? waitingOf(t, owingOf(t)) : null
     // due thread dello stesso agente: le cartelle restano al primo
     const copies = (k?.copies ?? []).filter(c => !taken.has(c) && taken.add(c)),
       leader = team.find(p => p.role === 'lead')
@@ -191,7 +211,8 @@ export function buildFloors(raw, { settings = {}, team = [], branches = new Map(
       copies,
       status: s,
       operation: live ? operationOf(t.item) : null,
-      since: time(t.asks?.created ?? t.live?.requested ?? t.run?.completed),
+      waiting,
+      since: waiting?.since ?? time(t.asks?.created ?? t.live?.requested ?? t.run?.completed),
       last: lastOf(t),
       awaiting: awaitingOf(t),
       ...providerOf(t.run?.provider ?? t.instance ?? '', accounts),

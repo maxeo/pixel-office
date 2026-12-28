@@ -461,7 +461,7 @@ function visit() {
       work = bodies.find(x => x.id === p.parent)?.work
     return host?.settled &&
       boss?.settled &&
-      ['follow', 'lead', 'idle'].includes(work) &&
+      (['follow', 'lead', 'idle'].includes(work) || people.find(x => x.id === p.parent)?.waiting?.agents.includes(p.id)) &&
       visitorOf(host.spot) &&
       remarks(b).length
       ? [{ b, host, boss }]

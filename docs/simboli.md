@@ -30,7 +30,7 @@ L'icona accanto alla testa dice che cosa sta facendo:
 | nuvoletta | ragiona |
 | due omini | parla con un altro agente |
 | ingranaggio | usa un altro strumento |
-| clessidra | aspetta un risultato |
+| clessidra | aspetta un risultato: un comando in background o un altro agente. La scheda dice quale e da quanto |
 | X | si è fermato per un errore |
 
 Le frasi in corsivo nei fumetti sono battute. Quelle in grassetto sono dati veri.
