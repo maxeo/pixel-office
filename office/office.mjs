@@ -1116,7 +1116,7 @@ function hit(x, y) {
       (a.home && a.spot.desk && inside({ x: a.spot.desk.x, y: a.spot.desk.y - 6, w: a.spot.desk.w, h: 24 }, 0))
     )
       return `person:${b.person}`
-  for (const { b, a } of near) if (signBoxes(a, b, problems).some(s => inside(s, 0))) return `person:${b.person}`
+  for (const { b, a } of near) if ([a.plate, ...signBoxes(a, b, problems)].some(s => s && inside(s, 0))) return `person:${b.person}`
   return targets().find(o => inside(o.box))?.id ?? null
 }
 function targets() {

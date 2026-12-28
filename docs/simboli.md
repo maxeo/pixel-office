@@ -27,9 +27,9 @@ Su uno schermo basso e largo, come un piccolo display da tenere acceso accanto, 
 | Fattorino col berretto arancione | porta il compito di un'automazione; se l'agente è occupato, aspetta |
 | Omino uguale ma più piccolo, col «+» | lo stesso agente con un secondo lavoro |
 | Targhetta col bordo dorato | agente principale; senza bordo, un aiutante |
-| Cartellino di due lettere sulla scrivania | l'abbonamento che sta usando, col colore scelto in T3 |
-| Cartellino alzato sopra la testa, poi un altro sul petto | cambia fornitore o abbonamento: mette via quello vecchio e si mette quello nuovo; il fumetto dice da quale a quale, la scheda che cosa usava prima e da quanto ha cambiato. Con una build in corso cambia solo il cartellino, col fumetto |
-| Tacche sopra il cartellino | [il grado del modello](#il-grado-del-modello), da 1 a 4 |
+| Due lettere colorate sulla targhetta | l'abbonamento che sta usando, col colore scelto in T3 |
+| Cartellino alzato sopra la testa, poi un altro sul petto | cambia fornitore o abbonamento: toglie quello vecchio dalla targhetta e ci mette quello nuovo; il fumetto dice da quale a quale, la scheda che cosa usava prima e da quanto ha cambiato. Con una build in corso cambia solo il cartellino, col fumetto |
+| Tacche sulla targhetta | [il grado del modello](#il-grado-del-modello), da 1 a 4 |
 | Mano alzata e campanella gialla | aspetta una tua risposta |
 | «!» rosso | un errore ancora aperto |
 | Telecomando in mano | sta usando il browser interno di T3 Code |
@@ -58,7 +58,7 @@ Le frasi in corsivo nei fumetti sono battute. Quelle in grassetto sono dati veri
 
 ## Il grado del modello
 
-Sopra il cartellino ci sono da una a quattro **tacche**: quanto è capace il modello che l'agente usa. Quattro sono d'oro. Il colore del cartellino dice l'abbonamento, le tacche il modello. Nome del modello e grado si leggono nella scheda, al clic.
+Sulla targhetta ci sono da una a quattro **tacche**: quanto è capace il modello che l'agente usa. Quattro sono d'oro. Alla scrivania stanno sotto il nome, a destra del cartellino dell'abbonamento; di chi è in piedi stanno accanto al nome, e se non c'è posto si vede solo il nome. Il colore del cartellino dice l'abbonamento, le tacche il modello. Nome del modello e grado si leggono nella scheda, al clic.
 
 | Tacche | Claude | OpenAI | Google (stima) | Altri (stima) |
 |---|---|---|---|---|

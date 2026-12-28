@@ -27,9 +27,9 @@ On a low and wide screen, such as a little display kept on beside you, the whole
 | Courier with an orange cap | brings the task of an automation; if the agent is busy, waits |
 | Same person but smaller, with a "+" | the same agent with a second job |
 | Name plate with a golden edge | main agent; without the edge, a helper |
-| Two-letter tag on the desk | the subscription in use, in the colour chosen in T3 Code |
-| Tag raised above the head, then another one on the chest | is switching provider or subscription: puts the old tag away and puts the new one on; the bubble says from which to which, the card what was used before and how long ago it changed. During a build only the tag changes, with the bubble |
-| Notches above the tag | [the grade of the model](#the-grade-of-the-model), from 1 to 4 |
+| Two coloured letters on the name plate | the subscription in use, in the colour chosen in T3 Code |
+| Tag raised above the head, then another one on the chest | is switching provider or subscription: takes the old tag off the name plate and puts the new one there; the bubble says from which to which, the card what was used before and how long ago it changed. During a build only the tag changes, with the bubble |
+| Notches on the name plate | [the grade of the model](#the-grade-of-the-model), from 1 to 4 |
 | Raised hand and yellow bell | waiting for your answer |
 | Red "!" | an error still open |
 | Remote control in hand | using the T3 Code built-in browser |
@@ -58,7 +58,7 @@ Sentences in italics in the bubbles are jokes. The ones in bold are real data.
 
 ## The grade of the model
 
-Above the tag there are one to four **notches**: how capable the model used by the agent is. Four are golden. The colour of the tag tells the subscription, the notches the model. The name of the model and its grade are in the card, on click.
+On the name plate there are one to four **notches**: how capable the model used by the agent is. Four are golden. At a desk they are under the name, to the right of the subscription tag; for someone standing they are next to the name, and if there is no room only the name shows. The colour of the tag tells the subscription, the notches the model. The name of the model and its grade are in the card, on click.
 
 | Notches | Claude | OpenAI | Google (estimate) | Others (estimate) |
 |---|---|---|---|---|

@@ -17,7 +17,7 @@ export const ZONES = [
   ...z,
   cabinet: { x: z.x + 5, y: 34, w: 22, h: 54 },
   desks: Array.from({ length: z.seats }, (_, i) => ({ x: z.x + 32 + i * 48, y: 88, w: 40, h: 16 })),
-  bench: { x: z.x + 32, y: 128, w: z.seats * 48 - 8, h: 8 },
+  bench: { x: z.x + 32, y: 132, w: z.seats * 48 - 8, h: 8 },
 }))
 /** Sui piani senza build c'è solo la zona di questo PC, larga: gli agenti lavorano qui, alle loro scrivanie. */
 export const HOME = { id: 'here', x: 0, width: 480, cabinet: { x: 5, y: 34, w: 22, h: 54 }, desks: [], bench: null }
@@ -37,7 +37,7 @@ export const COPIER = { x: 600, y: 48, w: 32, h: 16 }
  * tappeto in basso a destra. `cloth` è il telo aperto, `cart` il carrello del proiettore, `box` tutto insieme.
  */
 const SCREENS = {
-  main: { cloth: { x: 168, y: 108, w: 40, h: 26 }, foot: 138, cart: { x: 176, y: 158, w: 24, h: 14 } },
+  main: { cloth: { x: 168, y: 116, w: 40, h: 26 }, foot: 146, cart: { x: 176, y: 158, w: 24, h: 14 } },
   plain: { cloth: { x: 500, y: 164, w: 56, h: 36 }, foot: 208, cart: { x: 516, y: 224, w: 24, h: 14 } },
 }
 for (const s of Object.values(SCREENS)) s.box = { x: s.cloth.x, y: s.cloth.y - 4, w: s.cloth.w, h: s.cart.y + s.cart.h - s.cloth.y + 4 }
@@ -53,11 +53,11 @@ const row = (n, x, y, step, w) => Array.from({ length: n }, (_, i) => ({ x: x + 
  * zona di questo PC; `more` serve a chi non ci sta, in file ordinate appena sotto.
  */
 const TABLES = {
-  main: { big: row(6, 136, 208, 56, 48), small: row(5, 136, 264, 48, 40), more: [] },
+  main: { big: row(6, 136, 208, 56, 48), small: row(5, 136, 272, 48, 40), more: [] },
   plain: {
-    big: row(7, 32, 88, 64, 48),
+    big: row(7, 32, 80, 64, 48),
     small: row(7, 32, 144, 64, 48),
-    more: [...row(6, 136, 208, 56, 48), ...row(5, 136, 264, 48, 40)],
+    more: [...row(6, 136, 208, 56, 48), ...row(5, 136, 272, 48, 40)],
   },
 }
 /** I tavoli della pianta scelta, per zona. */
@@ -104,7 +104,7 @@ const obstacles = main => [
 ]
 /** La stanza si vede in due metà: niente deve stare a cavallo del taglio (`CUT` in blocks.mjs). */
 export let halved = false
-const HALVED_ROW = [136, 184, 232, 280, 352].map(x => ({ x, y: 264, w: 40, h: 16 }))
+const HALVED_ROW = [136, 184, 232, 280, 352].map(x => ({ x, y: 272, w: 40, h: 16 }))
 export const GRID = new Uint8Array(COLS * ROWS)
 /** Sceglie la pianta del piano: tavoli e passaggi cambiano sul posto, così tutti vedono quelli giusti. */
 export function usePlan(main, split = false) {
@@ -146,8 +146,8 @@ export const STROLLS = [
   at(148, 7, 'up'),
   at(300, 21),
   at(440, 21),
-  at(200, 35),
-  at(380, 35),
+  at(440, 29),
+  at(388, 31),
   at(484, 26),
   at(132, 26),
 ]

@@ -1,5 +1,5 @@
 // Chi cambia fornitore o abbonamento: si toglie il cartellino vecchio e mostra quello nuovo. Un cambio per volta; fino ad allora
-// sulla scrivania resta quello vecchio. Nessun disegno.
+// sulla targhetta resta quello vecchio. Nessun disegno.
 
 /** Dopo tanti secondi che non si libera, o non viene il suo turno, il cartellino cambia da solo. */
 const PATIENCE = 30
@@ -96,7 +96,7 @@ export class Switches {
     this.stage.changed()
   }
 
-  /** Il cartellino da mettere sulla scrivania: `null` se lo ha in mano. `main` è la figura che recita, non il suo aiutante. */
+  /** Il cartellino da mettere sulla targhetta: `null` se lo ha in mano. `main` è la figura che recita, non il suo aiutante. */
   tagOf(id, own, main) {
     const w = this.waiting.get(id)
     if (!w) return own

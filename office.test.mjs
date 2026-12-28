@@ -9,6 +9,8 @@ import {
   PLANTS,
   SHELVES,
   SOFA,
+  OFFICE,
+  phoneAt,
   screenOf,
   zonesOf,
   AT_COFFEE,
@@ -47,15 +49,15 @@ import { chipOf, contrast, paint } from './office/sprites.mjs'
 import { drawLimits, isOver, paceOf, timeLeft, worstPace } from './office/furniture.mjs'
 import { alarmOf, hourText, leftText, scheduleText, whenText } from './office/schedule.mjs'
 import { accountNames } from './office/phrases.mjs'
-import { gradeOf } from './office/grades.mjs'
-import { signBoxes } from './office/view.mjs'
+import { HIGHEST, gradeOf } from './office/grades.mjs'
+import { deskPlate, signBoxes } from './office/view.mjs'
 import { T, setLanguage, translate } from './lang/index.mjs'
 import { cardOf, forkLines, phaseLabel, renderChart, renderList } from './office/overlay.mjs'
 import { TIMES, Works, heightOf, shownOf, slideOf } from './office/works.mjs'
 import { infoOf, lodgeOf, rowsOf } from './office/tower.mjs'
 import { looksOf } from './office/sprites.mjs'
 import * as cards from './cards.mjs'
-import { textWidth } from './office/font.mjs'
+import { fit, textWidth } from './office/font.mjs'
 import { PLATE, tintOf, tintOfFloor } from './office/furniture.mjs'
 import { placeBubbles } from './office/bubbles.mjs'
 import { DEMO_LENGTH, demoState } from './office/demo.mjs'
@@ -761,6 +763,97 @@ test('chi va a trovare qualcuno gli sta accanto senza coprire né lui, né i vic
       }
   }
   usePlan(true)
+})
+
+test('targhette alle scrivanie: abbonamento e grado sotto il nome, senza coprire persone, vicini e telefoni', () => {
+  const chip = chipOf({ provider: 'Claude', account: 'MW', color: null }),
+    long = 'Un nome lunghissimo che non ci sta',
+    apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y
+  try {
+    for (const main of [true, false])
+      for (const split of [true, false]) {
+        usePlan(main, split)
+        const desks = [...Object.values(SEATS).flat(), ...(main ? ZONES.flatMap(z => z.desks) : []), OFFICE.desk]
+        for (const text of ['Io', long]) {
+          const plates = desks.map(d => deskPlate(d, fit(text, d.w), chip, HIGHEST))
+          plates.forEach((p, i) => {
+            const d = desks[i]
+            assert.ok(p.x > 0 && p.x + p.w < WIDTH && p.y + p.h <= HEIGHT)
+            assert.ok(p.y > d.y, 'chi lavora sta sopra il piano della scrivania')
+            assert.ok(p.w >= textWidth(p.text) + 8 && p.w >= textWidth(chip.text) + HIGHEST * 4 + 8)
+            assert.ok(!split || p.x >= CUT || p.x + p.w <= CUT, 'non a cavallo del taglio')
+            plates.forEach((q, k) => i === k || assert.ok(apart(p, q), `${i} e ${k}`))
+            // le teste di chi sta nella fila dopo, e quello che ci sale sopra
+            for (const o of desks) assert.ok(apart(p, { x: o.x, y: o.y - 41, w: o.w, h: 41 }), `${i}`)
+            assert.ok(apart(p, screenOf(main).box))
+            if (main)
+              for (const z of ZONES)
+                for (const n of [1, 2, 3, 4]) for (let k = 0; k < n; k++) assert.ok(apart(p, { x: phoneAt(z.id, k, n).x - 6, y: phoneAt(z.id, k, n).y - 19, w: 12, h: 19 }))
+          })
+        }
+      }
+  } finally {
+    usePlan(true)
+  }
+})
+
+test('targhette di chi è in piedi: abbonamento e grado accanto al nome solo se c’è posto, e il nome non si sposta', async () => {
+  const { forget } = await import('./office/canvas.mjs'),
+    { drawScene } = await import('./office/view.mjs'),
+    before = globalThis.document,
+    ctx = new Proxy({}, { get: () => () => {}, set: () => true })
+  let turn = 0
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) }
+  forget()
+  const person = (id, x, more) => ({
+      p: { id, name: id, short: 'Misure', role: 'helper', provider: 'Claude', account: 'Uno', color: null, model: 'claude-opus-5-6', ...more },
+      a: new Actor(id, { x, y: 239, dir: 'down' }),
+    }),
+    show = list => {
+      const time = ++turn
+      drawScene(ctx, {
+        actors: new Map(list.map(({ p, a }) => [p.id, a])),
+        bodies: list.map(({ p }) => ({ id: p.id, person: p.id, work: 'work', place: {} })),
+        looks: looksOf(list.map(o => o.p)),
+        people: list.map(o => o.p),
+        tagOf: (id, own) => (id === 'cambia' ? null : own),
+        tables: new Map(),
+        problems: new Map(),
+        phases: [],
+        floats: [],
+        planes: [],
+        hiddenSheets: new Set(),
+        hiddenPulls: new Set(),
+        date: new Date(0),
+        state: { ...makeState(), computers: [] },
+        version: time,
+        party: 0,
+        cloth: 0,
+        time,
+      })
+      return list.map(o => o.a.plate)
+    }
+  try {
+    for (const list of [[person('uno', 300)], [person('uno', 300), person('due', 400)]])
+      for (const { side, chip, rank, x, w } of show(list)) {
+        assert.deepEqual([side > 0, chip.text, rank], [true, 'UN', 3])
+        assert.ok(Math.abs(x + side + (textWidth('Misure') + 8) / 2 - (x < 340 ? 300 : 400)) <= 1 && w > side)
+      }
+    // vicini: restano i due nomi alla stessa altezza, e chi ha posto non toglie niente all'altro
+    const [a, b] = show([person('uno', 300), person('due', 342)])
+    assert.deepEqual([a.y, b.y, a.text, b.text], [242, 242, 'Misure', 'Misure'])
+    assert.ok(a.x + a.w <= b.x)
+    assert.ok(!(a.side && b.side))
+    const [plain] = show([person('uno', 300, { provider: null })]),
+      [none] = show([person('uno', 300, { model: 'sconosciuto' })]),
+      [swapping] = show([person('cambia', 300)])
+    assert.deepEqual([plain.side, plain.w], [undefined, textWidth('Misure') + 8])
+    assert.deepEqual([none.chip.text, none.rank], ['UN', 0])
+    assert.deepEqual([swapping.empty, swapping.w > plain.w], [true, true], 'mentre lo cambia il posto resta, vuoto')
+  } finally {
+    forget()
+    globalThis.document = before
+  }
 })
 
 test('targhette degli abbonamenti: sempre leggibili, con qualunque colore', () => {

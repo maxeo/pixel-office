@@ -52,6 +52,7 @@ import {
   PLATE,
   tintOfFloor,
 } from './furniture.mjs'
+import { CUT } from './blocks.mjs'
 import { onForget, picture } from './canvas.mjs'
 import { fit, textWidth } from './font.mjs'
 import { FOOT, chipOf, glow, sprite } from './sprites.mjs'
@@ -144,7 +145,7 @@ export function drawScene(ctx, s) {
     for (const o of [...things, ...movers].filter(o => meets(o.box, m.box)).sort((p, q) => p.base - q.base)) o.draw(ctx)
     ctx.restore()
   }
-  plates(ctx, walking, s.people, looks, [...taken], t)
+  for (const o of placePlates(walking, s, [...taken], t).reverse()) drawPlate(ctx, looks, o)
   marks(ctx, walking, s)
   ctx.drawImage(front, 0, 0)
   if (s.held) heldTag(ctx, s.held)
@@ -269,7 +270,7 @@ function drawStill(s, resting) {
       const p = phoneAt(z.id, i, c.emulators.length)
       add(z.bench.y + z.bench.h + 0.1, [p.x - 9, p.y - 27, 24, 29], g => {
         drawPhone(g, p, e, t, still)
-        if (problems.has(`phone:${e.port}`)) alarm(g, p.x + 4, p.y - 26)
+        if (problems.has(`phone:${e.port}`)) alarm(g, p.x + 4, p.y - 22)
       })
       light(`phone:${e.port}`, p.x - 8, p.y - 21, 16, 23)
     })
@@ -321,20 +322,11 @@ function drawStill(s, resting) {
   state.pulls
     .slice(0, PULL_CARDS.length)
     .forEach((p, i) => light(`pull:${p.number}`, PULL_CARDS[i].x - 2, PULL_CARDS[i].y - 2, 34, 18))
-  // sulla scrivania il cartellino di fornitore e abbonamento
-  for (const { a, b } of resting) {
-    const d = a.home && a.spot.desk,
-      own = d && people.find(p => p.id === b.person),
-      shown = own && s.tagOf(b.person, own, !b.double),
-      chip = shown && chipOf(shown)
-    if (!chip) continue
-    const rank = gradeOf(shown.model)?.grade ?? 0
-    const { x, y } = tagSpot(d)
-    add(d.y + d.h + 0.2, [x, y - 5, 17, 16], g => {
-      drawTag(g, chip, x, y)
-      drawGrade(g, rank, x, y)
-    })
-  }
+  // le targhette delle scrivanie sono mobili come gli altri: chi passa davanti non ci finisce sotto
+  taken = []
+  const signs = placePlates(resting, s, taken, t)
+  for (const o of signs)
+    if (o.desk) add(o.desk.y + o.desk.h + 0.2, [o.x, o.y, o.w, o.h], g => drawPlate(g, s.looks, o))
   for (const o of resting) things.push(personThing(o, s))
   things.sort((p, q) => p.base - q.base)
   const c = base.getContext('2d')
@@ -343,31 +335,18 @@ function drawStill(s, resting) {
 
   const over = front.getContext('2d')
   over.clearRect(0, 0, WIDTH, HEIGHT)
-  taken = []
-  plates(over, resting, people, s.looks, taken, t)
+  for (const o of signs.filter(o => !o.desk).reverse()) drawPlate(over, s.looks, o)
   marks(over, resting, s)
 }
 
-/** Dove sta il cartellino: alla scrivania grande di destra c'è il telefono. */
-const tagSpot = d => ({ x: d === OFFICE.desk ? d.x + 24 : d.x + d.w - 18, y: d.y - 7 })
+/** Il cartellino in mano, durante il cambio. */
 function drawTag(ctx, chip, x, y) {
   frame(ctx, x, y, 17, 11, chip.back, chip.edge)
   label(ctx, chip.text, x + ((18 - textWidth(chip.text)) >> 1), y + 2, chip.ink)
 }
-/** I gradi del modello, appoggiati sopra il cartellino: da una a quattro tacche, e quattro sono d'oro. */
-function drawGrade(ctx, rank, x, y) {
-  if (!rank) return
-  // larghe due e staccate di due: si contano anche dove un punto del disegno è un punto dello schermo
-  const w = rank * 4,
-    left = x + ((17 - w) >> 1)
-  ctx.fillStyle = C.ink
-  ctx.fillRect(left, y - 5, w, 6)
-  ctx.fillStyle = rank === HIGHEST ? C.gold : '#f4fbf9'
-  for (let i = 0; i < rank; i++) ctx.fillRect(left + 1 + i * 4, y - 4, 2, 4)
-}
 /**
- * Il cartellino in mano a chi lo cambia: il vecchio dalla scrivania a sopra la testa, poi in tasca; il nuovo sul petto, dove
- * il fumetto non lo copre, e poi sulla scrivania.
+ * Il cartellino in mano a chi lo cambia: il vecchio dalla targhetta a sopra la testa, poi in tasca; il nuovo sul petto, dove
+ * il fumetto non lo copre, e poi sulla targhetta.
  */
 function heldTag(ctx, { actor, tag, move, done }) {
   const chip = chipOf(tag)
@@ -377,7 +356,8 @@ function heldTag(ctx, { actor, tag, move, done }) {
     above = { x: x - 8, y: y - 36 },
     chest = { x: x - 8, y: y - 14 },
     pocket = { x: x + 8, y: y - 17 },
-    desk = actor.home && actor.spot.desk ? tagSpot(actor.spot.desk) : pocket
+    at = actor.plate?.chip && lettersOf(actor.plate),
+    desk = at ? { x: at.x - ((18 - textWidth(chip.text)) >> 1), y: at.y - 2 } : pocket
   const [from, to] = { up: [desk, above], show: [above, above], away: [above, pocket], out: [pocket, chest], wear: [chest, chest], down: [chest, desk] }[move]
   const p = done * done * (3 - 2 * done),
     left = Math.round(from.x + (to.x - from.x) * p),
@@ -546,45 +526,101 @@ function floater(ctx, { actor, text, color, kind, raised, born }, t) {
   label(ctx, text, left + 4, top - 9, C.ink)
 }
 
+/** Quanto sono larghi, sulla targhetta, il cartellino dell'abbonamento e le tacche del grado. */
+const chipWidth = chip => textWidth(chip.text) + 4,
+  gradeWidth = rank => (rank ? rank * 4 + 1 : 0)
 /**
- * Le targhette. `done` raccoglie i posti già presi: chi è di passaggio non copre il nome di nessuno, piuttosto non mostra il
- * suo.
+ * La targhetta di chi sta alla scrivania: il nome, e sotto l'abbonamento a sinistra e le tacche a destra. Su una riga sola non
+ * ci starebbero senza accorciare i nomi. Tutta sotto il piano della scrivania, così non copre chi ci lavora.
  */
-function plates(ctx, drawn, people, looks, done, t) {
-  const first = done.length
-  const hits = (o, box) => o.x < box.x + box.w && box.x < o.x + o.w && o.y < box.y + box.h && box.y < o.y + o.h
-  if (!first)
+export function deskPlate(desk, text, chip, rank) {
+  const name = textWidth(text) + 8,
+    w = chip ? Math.max(name, chipWidth(chip) + gradeWidth(HIGHEST) + 6) : name
+  // nella stanza divisa in due un nome lungo sporge dalla parte lontana dal taglio
+  const spare = desk.w - w,
+    x = desk.x + (halved && spare < 0 ? (desk.x < CUT ? spare : 0) : Math.round(spare / 2))
+  return { x, y: desk.y + 2, w, h: chip ? 21 : 12, text, chip, rank }
+}
+/** La targhetta di chi sta in piedi o cammina: una riga, col nome sempre al centro e il resto ai lati. */
+export function floorPlate(plate, chip, rank) {
+  const side = chipWidth(chip) + 1,
+    w = side + plate.w + gradeWidth(rank)
+  return { ...plate, x: Math.max(1, Math.min(WIDTH - w - 1, plate.x - side)), w, side, chip, rank }
+}
+/** Dove sono le due lettere: lì il cartellino in mano parte e arriva. */
+const lettersOf = o => ({ x: o.x + 3, y: o.y + (o.h > 12 ? 12 : 2) })
+const hits = (o, box) => o.x < box.x + box.w && box.x < o.x + o.w && o.y < box.y + box.h && box.y < o.y + o.h
+/** Una stanza divisa in due mostra una targhetta a cavallo del taglio metà di qua e metà di là. */
+const cut = box => halved && box.x < CUT && box.x + box.w > CUT
+
+/**
+ * I posti delle targhette. `done` raccoglie quelli già presi: chi è di passaggio non copre il nome di nessuno, piuttosto non
+ * mostra il suo. Chi è in piedi ha accanto al nome anche abbonamento e tacche solo se lì attorno c'è posto.
+ */
+function placePlates(drawn, { people, tagOf }, done, t) {
+  const out = []
+  if (!done.length)
     for (const { a, x, y } of drawn)
       if (a.home) done.push({ x: x - 7, y: y - 26, w: 14, h: a.spot.desk ? 18 : 26, body: true, a })
   for (const { a, b, x, y } of [...drawn].sort((p, q) => q.a.home - p.a.home || (p.b.id < q.b.id ? -1 : 1))) {
     const p = people.find(q => q.id === b.person)
+    a.plate = null
     if (!p) continue
     const desk = a.home ? a.spot.desk : null,
-      main = ['main', 'lead', 'boss'].includes(p.role)
+      shown = tagOf(b.person, p, !b.double),
+      // mentre lo cambia il posto del cartellino resta, vuoto
+      chip = chipOf(shown ?? p),
+      rank = gradeOf((shown ?? p).model)?.grade ?? 0,
+      more = { a, p, empty: !shown, main: ['main', 'lead', 'boss'].includes(p.role) }
     const text = fit(b.double ? `+ ${p.short}` : p.short, desk ? desk.w : p.role === 'lead' ? OFFICE.desk.w : b.work === 'queue' ? 34 : 48),
       w = textWidth(text) + 8
     const aside = !a.walking && !desk && (a.home ? a.spot : a.at)?.aside
-    const box = { x: Math.max(1, Math.min(WIDTH - w - 1, x - (w >> 1))), y: desk ? desk.y + 4 : aside ? y - 43 : y + 3, w, h: 12 }
+    const box = desk
+      ? deskPlate(desk, text, chip, rank)
+      : { x: Math.max(1, Math.min(WIDTH - w - 1, x - (w >> 1))), y: aside ? y - 43 : y + 3, w, h: 12, text }
     if (aside && a.home && done.some(o => !o.body && hits(o, box))) continue
     // due nomi vicini: il secondo scende di una riga; chi cammina passa dietro
-    for (let i = 0; i < 3 && a.home && done.some(o => !o.body && hits(o, box)); i++) box.y += 12
+    for (let i = 0; i < 3 && a.home && !desk && done.some(o => !o.body && hits(o, box)); i++) box.y += 12
     // una volta nascosta torna solo dopo mezzo secondo di spazio libero: niente nomi che lampeggiano
     if (!a.home) {
       if (done.some(o => o.a !== a && hits(o, box))) a.coveredAt = t
       if (t - (a.coveredAt ?? -9) < 0.5) continue
     }
-    box.y = Math.min(box.y, HEIGHT - 12)
-    done.push({ ...box, p, main, text })
+    box.y = Math.min(box.y, HEIGHT - box.h)
+    out.push(Object.assign(box, more, { desk }))
+    done.push(box)
   }
-  for (const { p, main, text, ...box } of done
-    .slice(first)
-    .filter(o => !o.body)
-    .reverse()) {
-    frame(ctx, box.x, box.y, box.w, 12, main ? '#22312e' : '#15201e', main ? '#c79a3a' : C.ink)
-    ctx.fillStyle = looks.get(p.id).shirt
-    ctx.fillRect(box.x + 1, box.y + 1, 2, 10)
-    label(ctx, text, box.x + 5, box.y + 2, p.role === 'lead' || p.role === 'boss' ? C.gold : C.text)
+  // prima tutti i nomi, poi il resto dove avanza posto: per farlo stare non si nasconde e non si sposta nessun nome
+  for (const box of out) {
+    const { a, p } = box,
+      chip = !box.desk && chipOf(tagOf(p.id, p, true) ?? p)
+    if (chip) {
+      const wide = floorPlate(box, chip, gradeOf((tagOf(p.id, p, true) ?? p).model)?.grade ?? 0)
+      if (cut(wide) || done.some(o => o !== box && !(o.body && o.a === a) && hits(o, wide))) a.tightAt = t
+      if (t - (a.tightAt ?? -9) >= 0.5) Object.assign(box, wide)
+    }
+    a.plate = box
   }
+  return out
+}
+function drawPlate(ctx, looks, { p, main, text, chip, rank, empty, side = 0, ...box }) {
+  const left = box.x + side,
+    two = box.h > 12,
+    // con due righe il nome resta in mezzo anche se la targhetta è più larga di lui
+    name = two ? left + 4 + ((box.w - 7 - textWidth(text)) >> 1) : left + 5
+  frame(ctx, box.x, box.y, box.w, box.h, main ? '#22312e' : '#15201e', main ? '#c79a3a' : C.ink)
+  ctx.fillStyle = looks.get(p.id).shirt
+  ctx.fillRect(left + 1, box.y + 1, 2, 10)
+  label(ctx, text, name, box.y + 2, p.role === 'lead' || p.role === 'boss' ? C.gold : C.text)
+  if (!chip) return
+  const at = lettersOf(box)
+  ctx.fillStyle = empty ? C.ink : chip.back
+  ctx.fillRect(box.x + 1, at.y - 1, chipWidth(chip), two ? 9 : 10)
+  if (empty) return
+  label(ctx, chip.text, at.x, at.y, chip.ink)
+  // larghe due e staccate di due: si contano anche dove un punto del disegno è un punto dello schermo
+  ctx.fillStyle = rank === HIGHEST ? C.gold : '#f4fbf9'
+  for (let i = 0; i < rank; i++) ctx.fillRect(box.x + box.w - 1 - gradeWidth(rank) + i * 4, at.y + 1, 2, 5)
 }
 
 const COLORS = [C.gold, C.bad, C.run, '#9a6fd0', C.ok]

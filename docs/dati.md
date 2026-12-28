@@ -27,7 +27,7 @@ Dal registro di T3 Code e dai file dei consumi non si leggono mai:
 
 Si mostrano invece i titoli delle conversazioni, i nomi dei progetti, il fornitore e il modello.
 
-**Il grado del modello.** Le tacche sopra il cartellino non vengono da T3 Code: la pagina legge solo il codice del modello (`modelSelection.model`), come prima, e cerca il grado nella tabella di `office/grades.mjs`. Il codice non esce da questo PC. Che cosa vogliono dire i gradi, e quali sono una stima: [simboli.md](simboli.md#il-grado-del-modello).
+**Il grado del modello.** Le tacche sulla targhetta non vengono da T3 Code: la pagina legge solo il codice del modello (`modelSelection.model`), come prima, e cerca il grado nella tabella di `office/grades.mjs`. Il codice non esce da questo PC. Che cosa vogliono dire i gradi, e quali sono una stima: [simboli.md](simboli.md#il-grado-del-modello).
 
 **I consumi.** T3 Code riscrive i suoi file quando vuole: la pagina legge anche l'ora dell'ultimo controllo (`checkedAt`) e quella dell'azzeramento (`resetsAt`). Dopo 30 minuti il dato è vecchio: si mostra spento, con la sua età. Se nel frattempo il periodo si è azzerato, il numero non vale più e non si mostra.
 
