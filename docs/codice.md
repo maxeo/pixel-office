@@ -32,6 +32,7 @@ Nella cartella `office/`:
 | `boss.mjs` | le scene fra il capo, gli agenti, il fattorino e chi guida un piano nato da un altro |
 | `switches.mjs` | la scena di chi cambia fornitore o abbonamento: chi aspetta il suo turno e che cartellino si vede intanto |
 | `parcel.mjs` | il pacco che parte quando un progetto pubblica su GitHub |
+| `grades.mjs` | la tabella dei gradi dei modelli: si aggiorna solo lì |
 | `actors.mjs`, `path.mjs` | camminate, pose e percorsi |
 | `plan.mjs` | la pianta: misure, mobili, posti, passaggi |
 | `view.mjs` | un fotogramma: che cosa va davanti e che cosa dietro |

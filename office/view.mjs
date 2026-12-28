@@ -56,6 +56,7 @@ import { onForget, picture } from './canvas.mjs'
 import { fit, textWidth } from './font.mjs'
 import { FOOT, chipOf, glow, sprite } from './sprites.mjs'
 import { doneKey } from './events.mjs'
+import { HIGHEST, gradeOf } from './grades.mjs'
 import { browsersOf } from './scene.mjs'
 
 let room = null,
@@ -324,10 +325,15 @@ function drawStill(s, resting) {
   for (const { a, b } of resting) {
     const d = a.home && a.spot.desk,
       own = d && people.find(p => p.id === b.person),
-      chip = own && chipOf(s.tagOf(b.person, own, !b.double) ?? {})
+      shown = own && s.tagOf(b.person, own, !b.double),
+      chip = shown && chipOf(shown)
     if (!chip) continue
+    const rank = gradeOf(shown.model)?.grade ?? 0
     const { x, y } = tagSpot(d)
-    add(d.y + d.h + 0.2, [x, y, 17, 11], g => drawTag(g, chip, x, y))
+    add(d.y + d.h + 0.2, [x, y - 5, 17, 16], g => {
+      drawTag(g, chip, x, y)
+      drawGrade(g, rank, x, y)
+    })
   }
   for (const o of resting) things.push(personThing(o, s))
   things.sort((p, q) => p.base - q.base)
@@ -347,6 +353,17 @@ const tagSpot = d => ({ x: d === OFFICE.desk ? d.x + 24 : d.x + d.w - 18, y: d.y
 function drawTag(ctx, chip, x, y) {
   frame(ctx, x, y, 17, 11, chip.back, chip.edge)
   label(ctx, chip.text, x + ((18 - textWidth(chip.text)) >> 1), y + 2, chip.ink)
+}
+/** I gradi del modello, appoggiati sopra il cartellino: da una a quattro tacche, e quattro sono d'oro. */
+function drawGrade(ctx, rank, x, y) {
+  if (!rank) return
+  // larghe due e staccate di due: si contano anche dove un punto del disegno è un punto dello schermo
+  const w = rank * 4,
+    left = x + ((17 - w) >> 1)
+  ctx.fillStyle = C.ink
+  ctx.fillRect(left, y - 5, w, 6)
+  ctx.fillStyle = rank === HIGHEST ? C.gold : '#f4fbf9'
+  for (let i = 0; i < rank; i++) ctx.fillRect(left + 1 + i * 4, y - 4, 2, 4)
 }
 /**
  * Il cartellino in mano a chi lo cambia: il vecchio dalla scrivania a sopra la testa, poi in tasca; il nuovo sul petto, dove

@@ -21,6 +21,7 @@ import { placeBubbles } from './bubbles.mjs'
 import { browsersOf, lastTouchOf, phaseOf } from './scene.mjs'
 import { ACCENT, OPERATION_ICONS, PHASE_ICONS, isOver, paceOf, timeLeft } from './furniture.mjs'
 import { chipOf } from './sprites.mjs'
+import { HIGHEST, gradeOf } from './grades.mjs'
 import { alarmOf, failed, leftText, scheduleText, whenText } from './schedule.mjs'
 import { doneKey } from './events.mjs'
 
@@ -119,6 +120,12 @@ function limitHtml(l, now) {
   })
   return `<div class="item"><div>${badge(l)} ${safe([l.provider, l.account].filter(Boolean).join(' '))}${ageOf(l, now) ? ` · <span class="warn">${ageOf(l, now)}</span>` : ''}</div>${rows.join('') || `<div class="small">${T.card.noLimits}</div>`}</div>`
 }
+/** Il modello per intero e il suo grado, con le stesse tacche che si vedono in stanza. */
+function modelHtml(p) {
+  if (!p.model) return ''
+  const g = gradeOf(p.model)
+  return `<br>${T.card.model}: ${safe(p.model)}<br>${g ? `<span class="grade${g.grade === HIGHEST ? ' top' : ''}" aria-hidden="true">${'▮'.repeat(g.grade)}</span> ${T.card.grade(g.grade, HIGHEST)}${g.guess ? ` (${T.card.gradeGuess})` : ''}` : T.card.gradeUnknown}`
+}
 /** Quello che dice il registro: da quanto, con chi, l'ultima attività e le PR. */
 function registryHtml(p, now, before) {
   if (!p.status) return ''
@@ -126,7 +133,7 @@ function registryHtml(p, now, before) {
     .filter(x => x.url)
     .map(pullLink)
     .join(' ')
-  return `${p.from ? `<div class="item small">${T.card.cameFrom(safe(p.from.name))}</div>` : ''}<div class="item small">${p.since ? (T.card.since[p.status]?.(span(now - p.since), safe(person)) ?? '') : ''}${p.awaiting ? ` · ${T.card.awaiting(span(now - p.awaiting), safe(person))}` : ''}<br>${T.card.lastActivity(span(now - p.last))}<br>${badge(p)} ${safe([[p.provider, p.account].filter(Boolean).join(' '), p.model, p.effort && T.card.effort(p.effort)].filter(Boolean).join(' · '))}${before ? `<br>${T.card.usedBefore(safe(before.name), span(now - before.at))}` : ''}${pulls ? `<br>${T.card.linkedPulls}: ${pulls}` : ''}</div>${p.title && p.title !== p.name ? `<div class="item small">${T.card.conversation(safe(p.title))}</div>` : ''}`
+  return `${p.from ? `<div class="item small">${T.card.cameFrom(safe(p.from.name))}</div>` : ''}<div class="item small">${p.since ? (T.card.since[p.status]?.(span(now - p.since), safe(person)) ?? '') : ''}${p.awaiting ? ` · ${T.card.awaiting(span(now - p.awaiting), safe(person))}` : ''}<br>${T.card.lastActivity(span(now - p.last))}<br>${badge(p)} ${safe([[p.provider, p.account].filter(Boolean).join(' '), p.effort && T.card.effort(p.effort)].filter(Boolean).join(' · '))}${modelHtml(p)}${before ? `<br>${T.card.usedBefore(safe(before.name), span(now - before.at))}` : ''}${pulls ? `<br>${T.card.linkedPulls}: ${pulls}` : ''}</div>${p.title && p.title !== p.name ? `<div class="item small">${T.card.conversation(safe(p.title))}</div>` : ''}`
 }
 /** In breve, nella scheda di chi usa quell'abbonamento. */
 function leftHtml(state, p, now) {

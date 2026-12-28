@@ -47,6 +47,7 @@ import { chipOf, contrast, paint } from './office/sprites.mjs'
 import { drawLimits, isOver, paceOf, timeLeft, worstPace } from './office/furniture.mjs'
 import { alarmOf, hourText, leftText, scheduleText, whenText } from './office/schedule.mjs'
 import { accountNames } from './office/phrases.mjs'
+import { gradeOf } from './office/grades.mjs'
 import { signBoxes } from './office/view.mjs'
 import { T, setLanguage, translate } from './lang/index.mjs'
 import { cardOf, forkLines, phaseLabel, renderChart, renderList } from './office/overlay.mjs'
@@ -2061,4 +2062,42 @@ test('push: nella Dimostrazione pubblicano due progetti, e due push vicini fanno
       return out
     }
   assert.deepEqual([when('demo-casa'), when('demo-cuffie'), when('demo-sito')], [[34, 37], [26], []])
+})
+
+test('gradi: le otto famiglie si riconoscono dalla parola, in ogni versione e da ogni fornitore', () => {
+  const of = (...ids) => ids.map(id => gradeOf(id)?.grade ?? null)
+  assert.deepEqual(of('claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-4', 'claude-3-5-haiku'), [4, 3, 2, 1])
+  assert.deepEqual(of('gpt-6.3-astra', 'gpt-6-sol', 'gpt-5.6-terra', 'gpt-7-luna'), [4, 3, 2, 1])
+  assert.deepEqual(of('opencode/gpt-6.3-astra', 'v1:12:jetbrains-ai:claude-fable-5-2', 'claude-opus-5-6[1m]', 'duo-chat-opus-5'), [4, 4, 3, 3])
+  assert.deepEqual(of('solar-pro', 'gpt-5.5', 'astral-1', 'qwen/qwen3.8-27b-fable', '', null, undefined, 'constructor'), Array(8).fill(null))
+  assert.equal(gradeOf('claude-fable-5-2').guess, false)
+})
+
+test('gradi: gli altri contano solo con la loro versione', () => {
+  const same = (grade, ...ids) => {
+    for (const id of ids) assert.deepEqual(gradeOf(id), grade && { grade, guess: true }, id)
+  }
+  same(2, 'gemini-helium', 'gemini-4-hydrogen', 'gemini-4-hydrogen-tiered-high', 'opencode-go/gemini-4-argon', 'minimax-m4')
+  same(3, 'google/gemini-4-neon', 'gemini-4-neon-fast', 'opencode/gemini-4-carbon')
+  same(2, 'opencode-go/kimi-k3.1-pro', 'opencode/kimi-k3.1-pro-fast', 'databricks-kimi-k3-1-pro', 'accounts/fireworks/models/kimi-k3p1-pro', 'kimi-k3.2-flash')
+  same(1, 'opencode-go/deepseek-v4-pro', 'deepseek-v4-pro-0813', 'deepseek-ai/deepseek-v4-pro-20260423', 'opencode/minimax-m3-free')
+  same(1, 'minimax-m3.1-flash-free', 'mimo-v2.6-pro', 'mimo-v2.6-flash:free', 'hy4.1-flash', 'nemotron-3.5-super-vl-free', 'nemotron-3.5-lightning-free')
+  // versioni vicine, nuove o rifatte da altri: non si sa
+  same(null, 'opencode-go/kimi-k3', 'kimi-k3-fast', 'kimi-k3.1', 'kimi-k3.1-flash', 'kimi-k3.2-pro', 'kimi-k3.3-pro', 'kimi-k31-pro-x')
+  same(null, 'gemini-5-neon', 'gemini-3.8-flash', 'minimax-m3.2', 'minimax-m4.1', 'minimax-m2.7', 'deepseek-v4.1-flash', 'deepseek-v4-flash')
+  same(null, 'hy4', 'hy4-flash', 'mimo-v2.5-pro', 'nemotron-3-super', 'kimi-k3.1-pro-abliterated', 'orca/orcacyber-minimax-m3.1-flash', 'bge-m3')
+})
+
+test('gradi: la scheda dice modello e grado, e la Dimostrazione li ha tutti', () => {
+  const state = floorView(translate(demoState(60 - 6, NOW)), 'demo-casa'),
+    people = peopleOf(state),
+    data = { state, people, bodies: placeBodies(state, people, []), problems: new Map() },
+    card = id => cardOf(`person:${id}`, data, state.now)
+  assert.deepEqual([...new Set(people.filter(p => p.status).map(p => gradeOf(p.model)?.grade ?? 0))].sort(), [0, 1, 2, 3, 4])
+  assert.ok(card('regia').includes('claude-fable-5-2') && card('regia').includes(T.card.grade(4, 4)))
+  assert.ok(!card('regia').includes(T.card.gradeGuess))
+  assert.ok(card('copie').includes(T.card.gradeUnknown))
+  const p = people.find(p => p.id === 'copie')
+  p.model = 'opencode-go/<b>/minimax-m4'
+  assert.ok(card('copie').includes(T.card.gradeGuess) && !card('copie').includes('<b>/'))
 })

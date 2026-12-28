@@ -27,6 +27,8 @@ From the T3 Code database and usage files the page never reads:
 
 It does show conversation titles, project names, provider and model.
 
+**The grade of the model.** The notches above the tag do not come from T3 Code: the page reads only the model id (`modelSelection.model`), as before, and looks the grade up in the table of `office/grades.mjs`. The id never leaves this PC. What the grades mean, and which ones are an estimate: [symbols.md](symbols.md#the-grade-of-the-model).
+
 **Usage.** T3 Code rewrites its files whenever it wants: the page also reads the time of the last check (`checkedAt`) and of the reset (`resetsAt`). After 30 minutes a figure is old: it is shown dimmed, with its age. If the period has reset since, the number no longer holds and is not shown.
 
 **Processes.** Only with `builds`, the page asks Windows for the list of Git Bash processes with their command lines: there is no other way to know which build is running. The lines are not kept: of each process there remain its number, the process that started it, its work folder and the emulator it uses. Of a build there remain only the Gradle tasks it recognises (`assembleDebug`, `lint`…) and how many `--tests` filters there are. The values of the options, which can be passwords, reach neither the page nor the disk. One case is not covered: in a value with spaces, a word that looks exactly like a task is taken for a task: that word is shown on the page and also stays on disk, in `.data/history.json`.

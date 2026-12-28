@@ -29,6 +29,7 @@ On a low and wide screen, such as a little display kept on beside you, the whole
 | Name plate with a golden edge | main agent; without the edge, a helper |
 | Two-letter tag on the desk | the subscription in use, in the colour chosen in T3 Code |
 | Tag raised above the head, then another one on the chest | is switching provider or subscription: puts the old tag away and puts the new one on; the bubble says from which to which, the card what was used before and how long ago it changed. During a build only the tag changes, with the bubble |
+| Notches above the tag | [the grade of the model](#the-grade-of-the-model), from 1 to 4 |
 | Raised hand and yellow bell | waiting for your answer |
 | Red "!" | an error still open |
 | Remote control in hand | using the T3 Code built-in browser |
@@ -54,6 +55,19 @@ The icon next to the head says what the agent is doing:
 | X | stopped by an error |
 
 Sentences in italics in the bubbles are jokes. The ones in bold are real data.
+
+## The grade of the model
+
+Above the tag there are one to four **notches**: how capable the model used by the agent is. Four are golden. The colour of the tag tells the subscription, the notches the model. The name of the model and its grade are in the card, on click.
+
+| Notches | Claude | OpenAI | Google (estimate) | Others (estimate) |
+|---|---|---|---|---|
+| 4, golden | Fable | Astra | | |
+| 3 | Opus | Sol | Gemini 4 Neon, Gemini 4 Carbon | |
+| 2 | Sonnet | Terra | Gemini Helium, Gemini 4 Hydrogen, Gemini 4 Argon | Kimi K3.2 Flash, Kimi K3.1 Pro, MiniMax M4 |
+| 1 | Haiku | Luna | | DeepSeek V4 Pro, MiniMax M3.1 Flash, MiniMax M3, MiMo V2.6 Pro, MiMo V2.6 Flash, Hy4.1 Flash, Nemotron 3.5 Super VL, Nemotron 3.5 Lightning |
+
+**It is not an official ranking.** The grades of Claude and OpenAI were chosen by the author of the page, by family, and hold for every version. Those of Google and the others are an estimate as of 28 December 2026, based on <https://artificialanalysis.ai/leaderboards/models>: they hold only for the version written here, and the card adds "estimate". Every other model has no notch and the card says "grade not known": it does not mean it is worth little. Effort does not count.
 
 ## This PC
 

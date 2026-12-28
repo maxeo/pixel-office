@@ -50,7 +50,7 @@ export function movesBetween(before, after) {
 
 /** Più di così fra due dati è un vuoto, non un cambio visto accadere. */
 const GAP = 30000
-const accountOf = ({ instance, provider, account, color }) => ({ instance, provider, account, color })
+const accountOf = ({ instance, provider, account, color, model }) => ({ instance, provider, account, color, model })
 /**
  * Chi ha cambiato fornitore o abbonamento fra due stati di fila dello stesso piano: elenco di { id, from, to }. Conta solo il
  * codice `instance`: un nome o un colore nuovo non è un cambio, e nemmeno un codice che prima mancava.

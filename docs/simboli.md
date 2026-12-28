@@ -29,6 +29,7 @@ Su uno schermo basso e largo, come un piccolo display da tenere acceso accanto, 
 | Targhetta col bordo dorato | agente principale; senza bordo, un aiutante |
 | Cartellino di due lettere sulla scrivania | l'abbonamento che sta usando, col colore scelto in T3 |
 | Cartellino alzato sopra la testa, poi un altro sul petto | cambia fornitore o abbonamento: mette via quello vecchio e si mette quello nuovo; il fumetto dice da quale a quale, la scheda che cosa usava prima e da quanto ha cambiato. Con una build in corso cambia solo il cartellino, col fumetto |
+| Tacche sopra il cartellino | [il grado del modello](#il-grado-del-modello), da 1 a 4 |
 | Mano alzata e campanella gialla | aspetta una tua risposta |
 | «!» rosso | un errore ancora aperto |
 | Telecomando in mano | sta usando il browser interno di T3 Code |
@@ -54,6 +55,19 @@ L'icona accanto alla testa dice che cosa sta facendo:
 | X | si è fermato per un errore |
 
 Le frasi in corsivo nei fumetti sono battute. Quelle in grassetto sono dati veri.
+
+## Il grado del modello
+
+Sopra il cartellino ci sono da una a quattro **tacche**: quanto è capace il modello che l'agente usa. Quattro sono d'oro. Il colore del cartellino dice l'abbonamento, le tacche il modello. Nome del modello e grado si leggono nella scheda, al clic.
+
+| Tacche | Claude | OpenAI | Google (stima) | Altri (stima) |
+|---|---|---|---|---|
+| 4, d'oro | Fable | Astra | | |
+| 3 | Opus | Sol | Gemini 4 Neon, Gemini 4 Carbon | |
+| 2 | Sonnet | Terra | Gemini Helium, Gemini 4 Hydrogen, Gemini 4 Argon | Kimi K3.2 Flash, Kimi K3.1 Pro, MiniMax M4 |
+| 1 | Haiku | Luna | | DeepSeek V4 Pro, MiniMax M3.1 Flash, MiniMax M3, MiMo V2.6 Pro, MiMo V2.6 Flash, Hy4.1 Flash, Nemotron 3.5 Super VL, Nemotron 3.5 Lightning |
+
+**Non è una classifica ufficiale.** I gradi di Claude e OpenAI li ha scelti chi ha fatto la pagina, per famiglia, e valgono per ogni versione. Quelli di Google e degli altri sono una stima al 28/12/2026, basata su <https://artificialanalysis.ai/leaderboards/models>: valgono solo per la versione scritta qui, e la scheda aggiunge «stima». Per tutti gli altri modelli non c'è nessuna tacca e la scheda dice «grado non noto»: non vuol dire che valgono poco. Lo sforzo non conta.
 
 ## Questo PC
 

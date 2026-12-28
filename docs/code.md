@@ -32,6 +32,7 @@ In the `office/` folder:
 | `boss.mjs` | the scenes between the boss, the agents, the courier and whoever leads a floor born from another |
 | `switches.mjs` | the scene of whoever switches provider or subscription: who waits for a turn and which tag shows meanwhile |
 | `parcel.mjs` | the parcel that leaves when a project publishes to GitHub |
+| `grades.mjs` | the table of model grades: the only place to update |
 | `actors.mjs`, `path.mjs` | walks, poses and routes |
 | `plan.mjs` | the floor plan: sizes, furniture, places, passages |
 | `view.mjs` | one frame: what goes in front and what behind |

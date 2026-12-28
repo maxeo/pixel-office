@@ -95,6 +95,19 @@ const SWITCHING = [
   ['disegno', 16, 0],
   ['esportazione', 49, 3],
 ]
+/** I modelli: [chi, da quando, quale]. Chi non c'è ne usa uno senza grado; uno cambia solo modello, un altro anche fornitore. */
+const MODELS = [
+  ['regia', 0, 'claude-fable-5-2'],
+  ['foto', 0, 'claude-opus-5-6'],
+  ['video', 0, 'claude-opus-5-6'],
+  ['archivio', 0, 'claude-sonnet-5-6'],
+  ['archivio', 100, 'claude-opus-5-6'],
+  ['schermate', 0, 'claude-haiku-5-5'],
+  ['esportazione', 0, 'claude-haiku-5-5'],
+  ['esportazione', 49, 'gpt-6.2-sol'],
+  ['capo-cuffie', 0, 'claude-opus-5-6'],
+  ['disegno', 0, 'claude-sonnet-5-6'],
+]
 /** Quando un progetto pubblica su GitHub: [progetto, secondi]. Due push vicini fanno un pacco solo. */
 const PUSHING = [
   ['print', 26],
@@ -152,7 +165,7 @@ function demoTower(t, base) {
     last: now - 2000,
     awaiting: null,
     ...ACCOUNTS[SWITCHING.find(([who, at]) => who === p.id && on(at))?.[2] ?? p.id.length % 3],
-    model: T.demo.model,
+    model: MODELS.findLast(([who, at]) => who === p.id && on(at))?.[2] ?? T.demo.model,
     effort: 'medium',
     pulls: [],
     browser: browserOf(p.id),
