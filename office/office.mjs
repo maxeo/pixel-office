@@ -3,7 +3,7 @@ import { headline, safe, show, why } from '../cards.mjs'
 import { NAME, T, fillPage, person, translate } from '../lang/index.mjs'
 import { Actor } from './actors.mjs'
 import { BossScenes } from './boss.mjs'
-import { blocksOf, boxToPage, nearest, toPage as pageOf, toRoom } from './blocks.mjs'
+import { blocksOf, boxToPage, nearest, toPage as pageOf, stripOf, toRoom, viewOf } from './blocks.mjs'
 import { compareStates, doneKey, forksBetween, mergesBetween, movesBetween, operationsBetween, talkNews } from './events.mjs'
 import { createFeed } from './feed.mjs'
 import { DEMO_LENGTH, demoState } from './demo.mjs'
@@ -90,14 +90,22 @@ let party = 0,
   pinned = null,
   seek = false,
   version = 0
-/** Schermo stretto, telefono o finestra che sia: si vede il palazzo o una stanza (`inside`), non tutti e due. */
-const narrow = matchMedia('(max-width: 700px), (max-width: 1000px) and (max-height: 480px)')
+const touch = matchMedia('(pointer: coarse)')
+/**
+ * Schermo stretto (`phone`, la pagina scorre) o basso e largo (`small`, classe `compact`: sta tutto lì): in tutti e due si vede il palazzo o una
+ * stanza (`inside`), non insieme.
+ */
 let phone = false,
+  small = false,
   inside = true,
   /** La stanza è scorsa via dallo schermo: è inutile disegnarla. */
   away = false,
   towerAt = 0,
   layout = blocksOf({ width: 0, height: 0 }),
+  /** La densità dello schermo per cui è fatta. */
+  density = 0,
+  /** Alla misura dello schermo, quando i pixel del disegno vanno mescolati. */
+  smooth = false,
   /** Dove si disegna: sullo schermo, o a parte se poi la stanza va divisa in due. */
   ctx = screens[0]
 const seconds = () => performance.now() / 1000
@@ -217,7 +225,7 @@ function moveIn(a, spot, move, turn) {
 // ---- piani che nascono da un altro, e che ci si riuniscono
 
 /** Il piano è quello che si guarda, e la stanza si vede. */
-const watched = id => id === floorId && inside && !ride && !(phone && away)
+const watched = id => id === floorId && inside && !ride && !((phone || small) && away)
 /** Con meno movimento lo dice chi guida il piano, senza scena. */
 const tellCalm = (f, fact) => {
   const a = watched(f.id) && actors.get(lead()?.id)
@@ -690,7 +698,7 @@ function frame() {
   timer = 0
   if (document.hidden) return
   // qui la stanza non si vede: niente disegni, si tiene aggiornata solo la scheda aperta
-  if (phone && (!inside || away)) {
+  if ((phone || small) && (!inside || away)) {
     if (state && inside) followCard()
     if (pinned)
       timer = setTimeout(() => {
@@ -727,12 +735,28 @@ function frame() {
       ctx.fillStyle = 'rgba(8,13,12,.68)'
       ctx.fillRect(0, 0, WIDTH, HEIGHT)
     }
+    if (smooth) mixPixels()
     if (layout.split) layout.blocks.forEach((b, i) => screens[i].drawImage(ctx.canvas, -b.x, 0))
     if (!broken) showLasting()
     updateBubbles(toPage, view(), performance.now(), headsOnPage, phone ? onScreen : undefined)
     followCard()
   }
   schedule()
+}
+/**
+ * La stanza a una misura non intera: prima il doppio, coi pixel netti, poi giù alla misura dello schermo mescolando i vicini.
+ * Ogni riga del disegno resta larga uguale.
+ */
+let doubled = null
+function mixPixels() {
+  const [out] = screens,
+    k = Math.max(2, Math.ceil(layout.blocks[0].scale * density))
+  if (doubled?.canvas.width !== WIDTH * k) doubled = picture(WIDTH * k, HEIGHT * k).getContext('2d')
+  doubled.imageSmoothingEnabled = false
+  doubled.drawImage(ctx.canvas, 0, 0, WIDTH * k, HEIGHT * k)
+  out.imageSmoothingEnabled = true
+  out.imageSmoothingQuality = 'high'
+  out.drawImage(doubled.canvas, 0, 0, out.canvas.width, out.canvas.height)
 }
 /** La stanza com'è adesso, sulla tela. */
 function draw(t) {
@@ -766,13 +790,14 @@ function draw(t) {
 // ---- da un piano all'altro
 
 const RIDE = 1.1
-const address = () => `?${params.toString().replace('demo=', 'demo')}`
+const address = () => `?${params.toString().replace(/\b(demo|palazzo)=(?=&|$)/g, '$1')}`
 /**
  * Su uno schermo stretto decide se si vede il palazzo o la stanza: lo dice l'indirizzo, così ricaricare e il tasto indietro
- * funzionano da soli. Senza palazzo c'è solo la stanza. Rende vero se è cambiato, e allora la stanza riparte da capo.
+ * funzionano da soli. Il telefono parte dal palazzo; uno schermo piccolo dalla stanza, il palazzo lo si chiede. Senza palazzo
+ * c'è solo la stanza. Rende vero se è cambiato, e allora la stanza riparte da capo.
  */
 function settle() {
-  const now = !phone || !raw?.tower || params.has('floor')
+  const now = !raw?.tower || (small ? !params.has('palazzo') : !phone || params.has('floor'))
   document.body.classList.toggle('inside', now)
   if (now === inside) return false
   if (now) towerAt = scrollY
@@ -794,14 +819,17 @@ function settle() {
 /** Torna al palazzo; se ci si è entrati da lì è un passo indietro, altrimenti si cambia l'indirizzo. */
 function toTower() {
   if (history.state?.tower) return history.back()
-  params.delete('floor')
+  if (small) params.set('palazzo', '')
+  else params.delete('floor')
   history.replaceState(null, '', address())
   settle()
 }
 $('back').addEventListener('click', toTower)
 addEventListener('popstate', () => {
-  const floor = new URLSearchParams(location.search).get('floor')
-  if (!phone && !floor) return
+  const now = new URLSearchParams(location.search),
+    floor = now.get('floor')
+  now.has('palazzo') ? params.set('palazzo', '') : params.delete('palazzo')
+  if (!phone && !small && !floor) return
   floor ? params.set('floor', floor) : params.delete('floor')
   const moved = floor && floor !== floorId
   if (moved) floorId = floor
@@ -815,12 +843,13 @@ function goTo(id, then) {
   floorId = id
   params.set('floor', id)
   params.delete('from')
+  params.delete('palazzo')
   // entrando dal palazzo si lascia un passo indietro, così il tasto del telefono riporta lì
   if (inside) history.replaceState(history.state, '', address())
   else history.pushState({ tower: true }, '', address())
   hovered = null
   select(null, true)
-  if (phone) {
+  if (phone || (small && !inside)) {
     if (!settle()) arrive()
     return then?.()
   }
@@ -929,38 +958,65 @@ function freeView() {
       : 0
   return { ...v, x: v.x + covered, w: v.w - covered }
 }
+const [badge, ...links] = document.querySelectorAll('#badge, .quiet, a.only-demo')
 function resize() {
-  if (narrow.matches !== phone) {
-    phone = narrow.matches
+  const wanted = viewOf({ width: innerWidth, height: innerHeight, touch: touch.matches })
+  if ((wanted === 'phone') !== phone || (wanted === 'small') !== small) {
+    phone = wanted === 'phone'
+    small = wanted === 'small'
     document.body.classList.toggle('phone', phone)
+    document.body.classList.toggle('compact', small)
     // nell'intestazione di una riga l'avviso della Dimostrazione e i collegamenti non ci stanno: scendono subito sotto
-    const extras = document.querySelectorAll('#badge, .quiet, a.only-demo')
-    phone ? $('below').append(...extras) : $('bar').append(extras[0], $('chart-toggle'), ...[...extras].slice(1))
+    if (phone) {
+      $('full').before($('chart-toggle'))
+      $('below').append(badge, ...links)
+    } else {
+      $('full').before(badge, $('chart-toggle'), ...links)
+      // sullo schermo piccolo lo schema si apre dalla fila dei piani
+      if (small) $('strip').append($('chart-toggle'))
+    }
+    badge.textContent = small ? T.page.demo : T.page.demoBadge
     $('below').hidden = !phone
     card.style.transform = ''
     setBubbleLimit(phone ? 2 : 4)
+    openChart(false)
     if (!settle() && state) refresh()
   }
-  // su uno schermo stretto scorre la pagina: conta lo schermo, meno l'intestazione
-  const { clientWidth, clientHeight } = phone ? document.documentElement : $('view')
+  if (small) {
+    setBubbleLimit(innerWidth < 760 || innerHeight < 340 ? 1 : 2, true)
+    $('full').hidden = !document.fullscreenEnabled || !!document.fullscreenElement || innerHeight >= screen.height
+  }
+  // su uno schermo stretto scorre la pagina, su uno piccolo i piani prendono quello che avanza: conta lo schermo, meno
+  // l'intestazione
+  const { clientWidth, clientHeight } = phone || small ? document.documentElement : $('view')
   layout = blocksOf({
     width: clientWidth,
-    height: clientHeight - (phone ? $('bar').offsetHeight : 0),
-    dpr: devicePixelRatio || 1,
+    height: clientHeight - (phone || small ? $('bar').offsetHeight : 0),
+    dpr: (density = devicePixelRatio || 1),
     phone,
+    small,
   })
   const { split, blocks } = layout
-  if (raw?.tower) renderCalls()
+  if (raw?.tower) {
+    renderCalls()
+    renderStrip()
+  }
+  const apart = split || !!layout.smooth
+  if (apart !== (ctx !== screens[0])) ctx = apart ? picture(WIDTH, HEIGHT).getContext('2d') : screens[0]
+  smooth = !!layout.smooth
+  if (!smooth) doubled = null
   if (split !== !panes[1].hidden) {
     panes[1].hidden = !split
-    ctx = split ? picture(WIDTH, HEIGHT).getContext('2d') : screens[0]
     // cambia anche la pianta: la stanza riparte da capo, senza aspettare il prossimo dato
     if (inside && raw && state) arrive()
   }
   stage.style.width = `${layout.width}px`
   stage.style.height = `${layout.height}px`
   blocks.forEach(({ w, left, top, scale }, i) => {
-    if (panes[i].width !== w) panes[i].width = w
+    const dots = smooth ? Math.round(layout.width * density) : w,
+      lines = smooth ? Math.round(layout.height * density) : HEIGHT
+    if (panes[i].width !== dots) panes[i].width = dots
+    if (panes[i].height !== lines) panes[i].height = lines
     Object.assign(panes[i].style, { width: `${w * scale}px`, height: `${HEIGHT * scale}px`, left: `${left}px`, top: `${top}px` })
   })
   wake()
@@ -1141,20 +1197,58 @@ function heading() {
 }
 /** Chi aspetta una risposta, su qualunque piano: un pulsante ciascuno, che porta da lui. */
 function renderCalls() {
-  const calls = raw.tower?.floors.flatMap(f => outside(f).asks.map(p => ({ f, p }))) ?? []
+  const calls = raw.tower?.floors.flatMap(f => outside(f).asks.map(p => ({ f, p }))) ?? [],
+    most = small ? (innerWidth < 760 ? 1 : 2) : 3
   show(
     'calls',
     calls
-      .slice(0, 3)
+      .slice(0, most)
       .map(
         ({ f, p }) =>
           `<button type="button" data-floor="${safe(f.id)}" data-person="${safe(p.id)}">${safe(T.page.calls(p.role === 'lead' ? f.name : p.short, person))}</button>`,
       )
-      .join('') + (calls.length > 3 ? `<span>${T.page.moreCalls(calls.length - 3)}</span>` : ''),
+      .join('') + (calls.length > most ? `<span>${T.page.moreCalls(calls.length - most)}</span>` : ''),
   )
   // sul telefono stanno in fondo allo schermo: quello che c'è sotto deve potersi leggere
   if (phone) document.body.style.setProperty('--calls', `${getComputedStyle($('calls')).position === 'fixed' ? $('calls').offsetHeight : 0}px`)
 }
+/** Sullo schermo piccolo, sotto la stanza: i piani in fila, se avanza posto. Non toglie niente alla stanza. */
+function renderStrip() {
+  const strip = $('strip'),
+    floors = small && inside && raw.tower ? floorsOf(raw.tower) : [],
+    free = document.documentElement.clientHeight - $('bar').offsetHeight - layout.height - 4,
+    { columns, rows, row, tall } = stripOf({ width: innerWidth, height: free, count: floors.length + 1 })
+  strip.hidden = !floors.length || !rows
+  if (strip.hidden) return
+  strip.style.setProperty('--columns', columns)
+  strip.style.setProperty('--rows', rows)
+  strip.style.setProperty('--row', `${row}px`)
+  strip.classList.toggle('tall', tall)
+  show(
+    'strip-floors',
+    floors
+      .map(f => {
+        const o = outside(f),
+          sign = o.asks.length ? '<i class="sign asks">?</i>' : o.errors ? '<i class="sign bad">!</i>' : ''
+        const line = o.asks.length
+          ? T.tower.waiting(o.asks.length, person)
+          : o.errors
+            ? T.tower.errors(o.errors)
+            : o.working
+              ? T.tower.working(o.working)
+              : o.waiting
+                ? T.tower.onHold
+                : T.tower.nobody
+        return `<button type="button" class="${o.light}" data-floor="${safe(f.id)}" title="${safe(`${f.name}: ${line}`)}"${f.id === floorId ? ' aria-current="true"' : ''}><b>${safe(f.name)}</b>${sign}<small>${safe(line)}</small></button>`
+      })
+      .join(''),
+  )
+}
+$('strip').addEventListener('click', e => {
+  const id = e.target.closest('[data-floor]')?.dataset.floor
+  if (id) goTo(id)
+})
+$('full').addEventListener('click', () => document.documentElement.requestFullscreen().catch(() => {}))
 $('calls').addEventListener('click', e => {
   const b = e.target.closest('button')
   if (b) {
@@ -1188,8 +1282,13 @@ function refresh() {
   $('chart-toggle').hidden = !people.length
   if (!$('empty').hidden) $('empty-why').textContent = `${why(raw)} ${T.page.emptyHelp}`
   if (raw?.tower) {
+    // nel palazzo le finestre stanno a grandezza doppia solo se ci sta tutto
+    const { floors } = raw.tower,
+      projects = new Set(floors.map(f => f.project))
+    document.body.classList.toggle('roomy', small && innerHeight >= 120 + 46 * floors.length + 21 * projects.size)
     renderTower(raw.tower, floorId, stateNow())
     renderCalls()
+    renderStrip()
   }
   if (state && !broken) {
     renderChart(scene(), looks)
@@ -1263,16 +1362,16 @@ async function showState(next) {
   }
   // registro perso o ritrovato: la stanza riparte con l'altra squadra
   if (state && hadTower !== !!next.tower) restart()
-  if ($('tower').hidden !== !next.tower) {
-    $('tower').hidden = !next.tower
-    resize()
-  }
-  if (phone) settle()
+  const appears = $('tower').hidden !== !next.tower
+  $('tower').hidden = !next.tower
+  // certe finestre cambiano schermo senza dirlo: la densità si guarda anche qui
+  if (appears || density !== devicePixelRatio) resize()
+  if (phone || small) settle()
   if (!inside) state = floorView(next, floorId)
   else if (!ride) {
     apply(floorView(next, floorId), moves)
     // un dato che non si riesce a disegnare si scopre qui, non a metà di un fotogramma
-    if (!phone || !away) draw(seconds())
+    if (!(phone || small) || !away) draw(seconds())
   }
   stage.classList.add('ready')
   wake()
@@ -1308,6 +1407,19 @@ fillPage()
 document.title = `${T.page.office} · ${NAME}`
 document.body.classList.toggle('demo', demo)
 addEventListener('resize', resize)
+document.addEventListener('fullscreenchange', resize)
+touch.addEventListener('change', resize)
+// da uno schermo all'altro può cambiare solo la densità dei pixel
+const watchDensity = () =>
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
+    'change',
+    () => {
+      resize()
+      watchDensity()
+    },
+    { once: true },
+  )
+watchDensity()
 calm.addEventListener('change', () => {
   if (calm.matches) stillTower()
   if (state) {

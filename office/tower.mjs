@@ -350,7 +350,8 @@ function place() {
 }
 /** Le scalette stanno fra l'ascensore e le finestre; i nomi dei piani che attraversano si spostano a destra. */
 function drawLadders() {
-  const width = $('floors').offsetWidth,
+  // le finestre sono larghe quanto la riga, ma non sullo schermo piccolo
+  const width = $('floors').querySelector('canvas')?.offsetWidth ?? 0,
     ladders = [...works.ladders.values()].filter(l => l.len > 0),
     from = width * 0.148,
     step = Math.min(18, (width * 0.285 - from) / Math.max(1, ...ladders.map(l => l.lane + 1))),

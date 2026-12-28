@@ -12,6 +12,12 @@ Su uno schermo stretto, o in una finestra stretta, si vede una cosa per volta. S
 
 La stanza è divisa in due metà, una sotto l'altra, e più in basso c'è l'elenco a parole. Girando il telefono si vede intera. Un tocco apre la scheda; si chiude con la × o toccando fuori. I pulsanti gialli di chi aspetta una risposta restano sempre sullo schermo.
 
+## Su uno schermo piccolo
+
+![Tutta la stanza su uno schermo di 630×420](images/piccolo.png)
+
+Su uno schermo basso e largo, come un piccolo display da tenere acceso accanto, si vede tutta la stanza in una volta e niente scorre. In alto c'è una riga sola, con chi aspetta una risposta su qualunque piano. Sotto, se avanza posto, ci sono i piani: con un clic si cambia stanza. La striscia a sinistra è gialla se lì si lavora. Il palazzetto in alto a sinistra apre il palazzo, le quattro squadrette in alto a destra mettono la pagina a schermo intero. Passando a uno schermo più grande la pagina torna quella di sempre, senza ricaricare.
+
 ## Le persone
 
 | Segno | Significato |

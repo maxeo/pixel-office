@@ -336,10 +336,12 @@ export function placeCard(card, target, bounds) {
 
 const bubbles = [],
   waiting = []
-let limit = 4
-/** Quanti fumetti insieme: su uno schermo stretto coprirebbero la stanza. */
-export const setBubbleLimit = n => {
+let limit = 4,
+  tight = false
+/** Quanti fumetti insieme: su uno schermo stretto coprirebbero la stanza. Con `all` contano anche quelli che restano. */
+export const setBubbleLimit = (n, all = false) => {
   limit = n
+  tight = all
 }
 /**
  * `anchor` dà la punta in pixel della tela; `key` evita due fumetti della stessa persona; con `keep` il fumetto resta finché
@@ -400,19 +402,22 @@ export function updateBubbles(toPage, bounds, now, heads, seen) {
   if (!bubbles.length) return
   const step = String(Math.floor(now / 400) % 4)
   for (const b of bubbles) if (b.el.lastChild.nodeName === 'EM' && b.el.dataset.step !== step) b.el.dataset.step = step
+  // dove c'è poco posto una notizia passa davanti ai fumetti che restano
+  const on = tight ? [...bubbles.filter(b => !b.keep), ...bubbles.filter(b => b.keep)].slice(0, limit) : bubbles
+  for (const b of bubbles) if (!on.includes(b)) b.el.style.visibility = 'hidden'
   const spots = placeBubbles(
-    bubbles.map(b => ({ ...toPage(b.anchor()), w: b.w, h: b.h })),
+    on.map(b => ({ ...toPage(b.anchor()), w: b.w, h: b.h })),
     bounds,
     heads(),
     seen?.(),
   )
   spots.forEach((s, i) => {
-    const el = bubbles[i].el
+    const el = on[i].el
     el.style.visibility = s ? '' : 'hidden'
     if (!s) return
     el.style.transform = `translate(${Math.round(s.x)}px, ${Math.round(s.y)}px)`
     el.style.setProperty('--tail', `${Math.round(s.tail)}px`)
-    el.classList.toggle('under', s.y > toPage(bubbles[i].anchor()).y)
+    el.classList.toggle('under', s.y > toPage(on[i].anchor()).y)
   })
 }
 

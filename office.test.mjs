@@ -36,7 +36,7 @@ import {
 } from './office/plan.mjs'
 import { findPath } from './office/path.mjs'
 import { browsersOf, floorView, latestFloor, openProblems, peopleOf, placeBodies } from './office/scene.mjs'
-import { CUT, blocksOf, boxToPage, nearest, toPage, toRoom } from './office/blocks.mjs'
+import { CUT, blocksOf, boxToPage, nearest, stripOf, toPage, toRoom, viewOf } from './office/blocks.mjs'
 import { compareStates, forksBetween, mergesBetween, movesBetween, operationsBetween, talkNews } from './office/events.mjs'
 import { BossScenes, variantOf } from './office/boss.mjs'
 import { Actor } from './office/actors.mjs'
@@ -1308,6 +1308,77 @@ test('schermo stretto: la stanza sta tutta in larghezza, in due metà, e nessun 
   assert.deepEqual(blocksOf({ width: 844, height: 342, dpr: 2, phone: true }).split, false)
   assert.equal(blocksOf({ width: 1628, height: 820 }).blocks[0].scale, 2.5)
   assert.equal(blocksOf({ width: 500, height: 300 }).blocks[0].scale, 1.5)
+})
+
+/** Le misure degli schermi piccoli, e quello che ne resta togliendo la barra di Windows e quelle del browser. */
+const SMALL = [
+  [630, 420],
+  [630, 372],
+  [630, 290],
+  [480, 320],
+  [640, 480],
+  [800, 480],
+  [1024, 600],
+  [1280, 400],
+]
+test('che pagina ci vuole: piccola se è bassa e larga, telefono e computer come sempre', () => {
+  for (const [width, height] of SMALL) assert.equal(viewOf({ width, height }), 'small', `${width}×${height}`)
+  // com'era prima: stretto sotto i 700, o basso sotto i 480
+  const before = (w, h) => (w <= 700 || (w <= 1000 && h <= 480) ? 'phone' : 'wide')
+  for (const [width, height] of [[390, 844], [360, 640], [430, 932], [320, 568], [700, 800], [768, 1024]])
+    for (const touch of [true, false]) assert.equal(viewOf({ width, height, touch }), before(width, height), `${width}×${height}`)
+  for (const [width, height] of [[1440, 900], [1920, 1080], [1366, 650], [1280, 720], [1252, 485], [1100, 800]])
+    assert.equal(viewOf({ width, height }), 'wide', `${width}×${height}`)
+  // il telefono girato resta com'è se la stanza ci sta già in larghezza; se no la vede intera
+  for (const [width, height] of [[844, 390], [740, 360], [932, 430]]) assert.equal(viewOf({ width, height, touch: true }), 'phone')
+  assert.equal(viewOf({ width: 667, height: 375, touch: true }), 'small')
+})
+
+test('schermo piccolo: la stanza ci sta tutta, la più grande possibile, e a pixel interi quando si può', () => {
+  for (const [width, whole] of SMALL)
+    for (const dpr of [1, 1.25, 1.5, 2]) {
+      const height = whole - 28,
+        layout = blocksOf({ width, height, dpr, small: true }),
+        [b] = layout.blocks,
+        dots = b.scale * dpr,
+        say = `${width}×${whole} ${dpr}`
+      assert.equal(layout.split, false)
+      assert.ok(layout.width <= width && layout.height <= height, say)
+      // si perde al massimo un pugno di pixel ai lati, mai sopra o sotto
+      assert.ok(-b.left <= 5 * b.scale + 1 && b.left + WIDTH * b.scale >= layout.width - 0.01, say)
+      assert.ok((WIDTH * b.scale - layout.width) / b.scale <= 10.01, say)
+      assert.ok(Math.abs(layout.height - HEIGHT * b.scale) <= 1, say)
+      // netta a misura intera, se no mescolata e coi bordi sui pixel dello schermo
+      assert.equal(!layout.smooth, Number.isInteger(Math.round(dots * 1e6) / 1e6), say)
+      for (const n of [layout.width, layout.height, b.left]) assert.ok(Math.abs(n * dpr - Math.round(n * dpr)) < 1e-6, say)
+      // più grande non ci starebbe, salvo quel poco che si lascia per restare netti
+      const fit = Math.min(width / WIDTH, height / HEIGHT)
+      assert.ok(b.scale >= fit / 1.04 - 0.005, `${say} ${b.scale} ${fit}`)
+    }
+  const at = (width, height) => blocksOf({ width, height: height - 28, small: true })
+  assert.deepEqual([at(630, 420).blocks[0].scale, at(630, 420).width, at(630, 420).smooth], [1, 630, false])
+  assert.equal(at(630, 372).blocks[0].scale, 1)
+  assert.ok(at(630, 290).blocks[0].scale > 0.88)
+  // chi clicca prende la cosa giusta anche se il bordo è tagliato
+  const layout = at(630, 420),
+    on = toPage(layout, { x: 300, y: 100 })
+  assert.equal(on.x, 295)
+  assert.deepEqual(toRoom(layout, 0, on.x - layout.blocks[0].left, on.y), { x: 300, y: 100, scale: 1 })
+})
+
+test('schermo piccolo: la fila dei piani usa solo quello che avanza', () => {
+  assert.equal(stripOf({ width: 630, height: 0, count: 6 }).rows, 0)
+  for (const [width, whole] of SMALL)
+    for (const count of [2, 6, 10, 30]) {
+      const height = whole - 28 - blocksOf({ width, height: whole - 28, small: true }).height - 4,
+        { rows, row, columns, tall } = stripOf({ width, height, count })
+      assert.ok(rows * row <= Math.max(0, height), `${width}×${whole} ${count}`)
+      assert.ok(columns >= 2 && columns <= Math.max(2, count))
+      if (tall) assert.ok(rows * columns >= count, 'i piani alti ci stanno tutti')
+    }
+  // a 630×420 dieci piani si vedono tutti
+  const { rows, columns } = stripOf({ width: 630, height: 92, count: 11 })
+  assert.ok(rows * columns >= 11)
 })
 
 test('schermo stretto: ogni punto toccato torna al suo posto nella stanza, e il dito prende anche lì accanto', () => {

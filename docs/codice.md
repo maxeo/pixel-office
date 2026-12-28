@@ -33,7 +33,7 @@ Nella cartella `office/`:
 | `plan.mjs` | la pianta: misure, mobili, posti, passaggi |
 | `view.mjs` | un fotogramma: che cosa va davanti e che cosa dietro |
 | `furniture.mjs`, `sprites.mjs`, `font.mjs` | i disegni |
-| `blocks.mjs` | come la stanza sta nella pagina: intera, o in due metà su uno schermo stretto |
+| `blocks.mjs` | come la stanza sta nella pagina: intera, o in due metà su uno schermo stretto; che pagina ci vuole |
 | `canvas.mjs` | i disegni tenuti da parte: dove stanno e quando si rifanno |
 | `overlay.mjs`, `bubbles.mjs`, `phrases.mjs` | schede, fumetti ed elenco; le parole |
 | `schedule.mjs` | le automazioni a parole |
@@ -45,7 +45,9 @@ La strada di un dato: `collector.mjs` → `/state.json` → `translate` (dai cod
 
 La tela è di 640×296 pixel, su una griglia da 8. Le piante sono due, scelte da `usePlan`: col piano delle build e senza; questo PC c'è in tutte e due. I file della pagina si rileggono a ogni richiesta: basta ricaricare. Dopo una modifica ai file del server serve `start.ps1`.
 
-**Schermo stretto.** Fino a 700 pixel di larghezza, o col telefono girato, `office.mjs` mette la classe `phone` alla pagina: lo stile sta tutto lì sotto in `office.html`. `inside` dice se si vede la stanza o il palazzo, e lo decide l'indirizzo (`floor=`). La stanza si disegna a parte e si copia in due tele, tagliata a `CUT`: un mobile nuovo non deve stare a cavallo di quella riga. Quando la stanza non è sullo schermo non si disegna niente.
+**Schermo stretto.** Fino a 700 pixel di larghezza, o col telefono girato (`viewOf` in `blocks.mjs`), `office.mjs` mette la classe `phone` alla pagina: lo stile sta tutto lì sotto in `office.html`. `inside` dice se si vede la stanza o il palazzo, e lo decide l'indirizzo (`floor=`). La stanza si disegna a parte e si copia in due tele, tagliata a `CUT`: un mobile nuovo non deve stare a cavallo di quella riga. Quando la stanza non è sullo schermo non si disegna niente.
+
+**Schermo piccolo.** Se la pagina è bassa e larga e il palazzo accanto alla stanza non ci sta, la classe è `compact`: la stanza è intera e niente scorre. Il palazzo si apre con `palazzo` nell'indirizzo. A una misura intera i pixel restano netti, anche togliendone fino a 10 ai lati: lì non si mettono scritte. Se no la stanza si disegna a parte e si porta alla misura dello schermo mescolando i pixel vicini (`mixPixels`).
 
 ## I testi
 

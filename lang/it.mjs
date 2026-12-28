@@ -75,6 +75,8 @@ export const IT = {
     closeCard: 'Chiudi la scheda',
     closeChart: 'Chiudi lo schema',
     back: 'Torna al palazzo',
+    full: 'Schermo intero',
+    strip: 'I piani',
     /** Perché non si vedono le conversazioni, e che cosa fare. */
     registry: {
       off: 'il registro di T3 Code non è collegato: si indica in settings.json, alla voce «registry»',
@@ -96,7 +98,7 @@ export const IT = {
     atWork: n => (n ? one(n, 'agente al lavoro', 'agenti al lavoro') : 'nessuno al lavoro'),
     vacant: 'piano libero',
     calls: (name, who) => (who ? `${name} aspetta ${who}` : `${name} aspetta una risposta`),
-    moreCalls: n => `e altri ${n}`,
+    moreCalls: n => (n === 1 ? 'e un altro' : `e altri ${n}`),
     legend: {
       run: 'al lavoro',
       write: 'scrive o segue',

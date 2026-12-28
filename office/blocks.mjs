@@ -1,9 +1,47 @@
-// Come la stanza sta nella pagina: intera, o su uno schermo stretto in due metà una sotto l'altra. Funzioni pure.
+// Come la stanza sta nella pagina: accanto al palazzo, intera da sola, o in due metà una sotto l'altra. Funzioni pure.
 import { HEIGHT, WIDTH } from './plan.mjs'
 
 /** Dove si taglia la stanza: lì passa il muro fra due zone, e più in basso il varco fra due scrivanie. */
 export const CUT = 352
-const GAP = 6
+const GAP = 6,
+  /** Il palazzo, e l'intestazione, della pagina larga; sotto 1,5 lì la stanza non si rimpicciolisce più. */
+  TOWER = 292,
+  BAR = 41,
+  LEAST = 1.5,
+  /** Quanti pixel del bordo si possono perdere, fra destra e sinistra, per non rimpicciolire: lì non c'è niente da leggere. */
+  TRIM = 10
+/**
+ * Che pagina ci vuole: `wide`, palazzo e stanza affiancati; `small`, uno schermo basso e largo dove si vede tutta la stanza e
+ * niente scorre; `phone`, una cosa per volta e la pagina scorre. Un telefono girato (`touch`) resta com'è se la stanza ci sta
+ * già in larghezza: lì servono i pulsanti grandi e l'elenco.
+ */
+export function viewOf({ width, height, touch = false }) {
+  const beside = width >= TOWER + WIDTH * LEAST && height >= BAR + HEIGHT * LEAST,
+    turned = touch && width > 700 && width <= 1000 && height <= 480
+  if (!beside && !turned && height <= 620 && width >= height * 1.2) return 'small'
+  return width <= 700 || (width <= 1000 && height <= 480) ? 'phone' : 'wide'
+}
+/**
+ * La stanza intera, la più grande che ci sta. Se manca un soffio a una misura intera si tolgono pochi pixel ai lati, e se la
+ * si passa di poco ci si ferma lì: i disegni restano netti. Se no `smooth`: i pixel si mescolano, invece di saltarne qualcuno.
+ */
+function wholeRoom(width, height, dpr) {
+  const w = Math.floor(width * dpr + 1e-6),
+    h = Math.floor(height * dpr + 1e-6),
+    fit = Math.max(0.1, Math.min(w / WIDTH, h / HEIGHT)),
+    up = Math.ceil(fit),
+    down = Math.floor(fit),
+    sharp = up * HEIGHT <= h && up * (WIDTH - TRIM) <= w ? up : down && fit < down * 1.04 ? down : 0,
+    wide = Math.min(w, Math.floor(WIDTH * (sharp || fit) + 1e-6)),
+    scale = (sharp || wide / WIDTH) / dpr
+  return {
+    split: false,
+    smooth: !sharp,
+    width: wide / dpr,
+    height: Math.round(HEIGHT * scale * dpr) / dpr,
+    blocks: [{ x: 0, w: WIDTH, left: sharp ? -Math.floor((WIDTH * sharp - wide) / 2) / dpr : 0, top: 0, scale }],
+  }
+}
 /** Metà dello spazio che un dito vuole attorno a quello che tocca, in pixel della pagina. */
 const FINGER = 22
 
@@ -11,10 +49,11 @@ const FINGER = 22
  * I pezzi della stanza: `x` e `w` sulla tela, `left`, `top` e `scale` nella pagina. Il fattore va di quarto in quarto di pixel
  * dello schermo; su schermo largo, sotto una certa misura, si scorre invece di rimpicciolire ancora.
  */
-export function blocksOf({ width, height, dpr = 1, phone = false }) {
+export function blocksOf({ width, height, dpr = 1, phone = false, small = false }) {
+  if (small) return wholeRoom(width, height, dpr)
   const fit = (room, least) => Math.max(least, Math.floor(room * dpr * 4) / 4) / dpr
   if (!phone || width >= WIDTH) {
-    const scale = fit(Math.min(width / WIDTH, height / HEIGHT), phone ? 0.25 : Math.ceil(6 * dpr) / 4)
+    const scale = fit(Math.min(width / WIDTH, height / HEIGHT), phone ? 0.25 : Math.ceil(LEAST * 4 * dpr) / 4)
     return { split: false, width: WIDTH * scale, height: HEIGHT * scale, blocks: [{ x: 0, w: WIDTH, left: 0, top: 0, scale }] }
   }
   let top = 0
@@ -28,6 +67,17 @@ export function blocksOf({ width, height, dpr = 1, phone = false }) {
     return block
   })
   return { split: true, width, height: top - GAP, blocks }
+}
+/**
+ * I piani in fila sotto la stanza, in `height` pixel: quante colonne, quante righe e alte quanto. `tall` ha due righe di testo
+ * per piano. Se non ci stanno tutti la fila scorre; `rows` zero vuol dire che non c'è posto.
+ */
+export function stripOf({ width, height, count }) {
+  const columns = Math.max(2, Math.min(count, Math.floor(width / 150))),
+    lines = Math.ceil(count / columns),
+    tall = lines * 42 <= height,
+    row = tall ? 42 : Math.max(21, Math.min(26, Math.floor(height / lines)))
+  return { columns, tall, row, rows: Math.max(0, Math.min(lines, Math.floor(height / row))) }
 }
 const blockAt = (layout, x) => layout.blocks.findLast(b => x >= b.x) ?? layout.blocks[0]
 /** Da un punto della tela alla pagina. */

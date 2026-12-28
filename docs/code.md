@@ -33,7 +33,7 @@ In the `office/` folder:
 | `plan.mjs` | the floor plan: sizes, furniture, places, passages |
 | `view.mjs` | one frame: what goes in front and what behind |
 | `furniture.mjs`, `sprites.mjs`, `font.mjs` | the drawings |
-| `blocks.mjs` | how the room fits the page: whole, or in two halves on a narrow screen |
+| `blocks.mjs` | how the room fits the page: whole, or in two halves on a narrow screen; which page is needed |
 | `canvas.mjs` | the drawings kept aside: where they live and when they are redone |
 | `overlay.mjs`, `bubbles.mjs`, `phrases.mjs` | cards, bubbles and list; the words |
 | `schedule.mjs` | the automations in words |
@@ -45,7 +45,9 @@ The road of a piece of data: `collector.mjs` → `/state.json` → `translate` (
 
 The canvas is 640×296 pixels, on a grid of 8. There are two plans, chosen by `usePlan`: with the builds and without; this PC is in both. The files of the page are read again at every request: just reload. After a change to the server files run `start.ps1`.
 
-**Narrow screen.** Up to 700 pixels wide, or with the phone turned, `office.mjs` gives the page the class `phone`: all its style is under that name in `office.html`. `inside` tells whether the room or the tower is shown, and the address decides it (`floor=`). The room is drawn aside and copied to two canvases, cut at `CUT`: a new piece of furniture must not sit across that line. When the room is not on the screen nothing is drawn.
+**Narrow screen.** Up to 700 pixels wide, or with the phone turned (`viewOf` in `blocks.mjs`), `office.mjs` gives the page the class `phone`: all its style is under that name in `office.html`. `inside` tells whether the room or the tower is shown, and the address decides it (`floor=`). The room is drawn aside and copied to two canvases, cut at `CUT`: a new piece of furniture must not sit across that line. When the room is not on the screen nothing is drawn.
+
+**Small screen.** If the page is low and wide and the tower does not fit beside the room, the class is `compact`: the room is whole and nothing scrolls. The tower opens with `palazzo` in the address. At a whole scale the pixels stay sharp, even by dropping up to 10 of them at the sides: no writing goes there. Otherwise the room is drawn aside and brought to the size of the screen by mixing the neighbouring pixels (`mixPixels`).
 
 ## The texts
 

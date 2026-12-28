@@ -12,6 +12,12 @@ On a narrow screen, or in a narrow window, you see one thing at a time. It start
 
 The room is split into two halves, one below the other, and further down there is the list in words. Turn the phone to see it whole. A touch opens the card; close it with the × or by touching outside. The yellow buttons of those waiting for an answer always stay on the screen.
 
+## On a small screen
+
+![The whole room on a 630×420 screen](images/small.png)
+
+On a low and wide screen, such as a little display kept on beside you, the whole room is visible at once and nothing scrolls. At the top there is a single line, with whoever is waiting for an answer on any floor. Below, if there is space left, there are the floors: a click changes room. The stripe on the left is yellow if someone is working there. The little building at the top left opens the tower, the four corners at the top right make the page full screen. On a larger screen the page goes back to normal, without reloading.
+
 ## People
 
 | Sign | Meaning |

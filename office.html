@@ -1348,6 +1348,343 @@
           max-height: 80dvh;
         }
       }
+      /* schermo piccolo, basso e largo: tutta la stanza in una volta. Una riga in alto, i piani in quello che avanza sotto */
+      #full,
+      #strip {
+        display: none;
+      }
+      .compact #bar {
+        height: 28px;
+        min-height: 0;
+        padding: 0 6px;
+        gap: 6px;
+      }
+      .compact #top {
+        container-type: inline-size;
+        flex-wrap: nowrap;
+        gap: 8px;
+        white-space: nowrap;
+      }
+      .compact #top > * {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .compact h1 {
+        flex: 0 1 auto;
+        min-width: 45%;
+        max-width: max-content;
+      }
+      .compact #top p {
+        flex: 1 1 0;
+        min-width: 0;
+      }
+      /* un riassunto di due parole non dice niente: il posto va al nome */
+      @container (max-width: 230px) {
+        .compact.inside #top p {
+          display: none;
+        }
+        .compact.inside h1 {
+          max-width: none;
+        }
+      }
+      .compact #badge {
+        padding: 1px 6px;
+        font-size: 0.75rem;
+      }
+      .compact.inside #bar a {
+        display: none;
+      }
+      .compact #bar a {
+        padding: 1px 8px;
+      }
+      .compact #calls {
+        flex: 0 1 auto;
+        flex-wrap: nowrap;
+        min-width: 0;
+        max-width: 45%;
+        white-space: nowrap;
+      }
+      .compact #calls button {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding: 1px 8px;
+        border-radius: 6px;
+      }
+      .compact #calls span {
+        color: var(--warn);
+      }
+      .compact.inside:has(#tower:not([hidden])) #back,
+      .compact #full {
+        display: block;
+        flex: none;
+        width: 28px;
+        height: 26px;
+        padding: 0;
+        border: 0;
+        border-radius: 5px;
+        color: inherit;
+        cursor: pointer;
+        /* il palazzo in piccolo: tre piani con le finestre accese */
+        background:
+          linear-gradient(#f2cf7a 0 0) 9px 6px / 4px 3px no-repeat,
+          linear-gradient(#f2cf7a 0 0) 15px 6px / 4px 3px no-repeat,
+          linear-gradient(#f2cf7a 0 0) 9px 11px / 4px 3px no-repeat,
+          linear-gradient(#f2cf7a 0 0) 15px 11px / 4px 3px no-repeat,
+          linear-gradient(#f2cf7a 0 0) 9px 16px / 4px 3px no-repeat,
+          linear-gradient(#0b1211 0 0) 15px 16px / 4px 5px no-repeat,
+          linear-gradient(#6d827e 0 0) 6px 3px / 16px 19px no-repeat;
+      }
+      .compact #full {
+        background:
+          linear-gradient(currentColor 0 0) 6px 6px / 5px 2px no-repeat,
+          linear-gradient(currentColor 0 0) 6px 6px / 2px 5px no-repeat,
+          linear-gradient(currentColor 0 0) 17px 6px / 5px 2px no-repeat,
+          linear-gradient(currentColor 0 0) 20px 6px / 2px 5px no-repeat,
+          linear-gradient(currentColor 0 0) 6px 18px / 5px 2px no-repeat,
+          linear-gradient(currentColor 0 0) 6px 15px / 2px 5px no-repeat,
+          linear-gradient(currentColor 0 0) 17px 18px / 5px 2px no-repeat,
+          linear-gradient(currentColor 0 0) 20px 15px / 2px 5px no-repeat;
+        opacity: 0.6;
+      }
+      .compact :is(#back, #full):hover {
+        background-color: var(--line);
+        opacity: 1;
+      }
+      .compact #scroller {
+        overflow: hidden;
+      }
+      .compact #stage canvas {
+        position: absolute;
+      }
+      .compact #strip {
+        flex: none;
+        display: grid;
+        grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+        grid-auto-rows: calc(var(--row) - 2px);
+        gap: 2px 4px;
+        height: calc(var(--rows) * var(--row) + 4px);
+        padding: 3px 4px;
+        overflow: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #3b4a48 transparent;
+      }
+      #strip-floors {
+        display: contents;
+      }
+      #strip button {
+        display: flex;
+        flex-wrap: wrap;
+        align-content: center;
+        align-items: center;
+        gap: 0 6px;
+        min-width: 0;
+        padding: 0 8px;
+        border: 0;
+        border-left: 4px solid #4a5654;
+        border-radius: 3px;
+        background: #1a2524;
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.8125rem;
+        line-height: 1.25;
+        text-align: left;
+        cursor: pointer;
+      }
+      #strip button.on {
+        border-left-color: #f2cf7a;
+      }
+      #strip button:hover {
+        background: #263432;
+      }
+      #strip button[aria-current] {
+        background: #3a3215;
+        box-shadow: inset 0 0 0 1px #f0c64a;
+      }
+      #strip #chart-toggle {
+        border-left-color: var(--run);
+        color: var(--soft);
+      }
+      #strip b {
+        flex: 1 1 0;
+        min-width: 0;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #strip small {
+        display: none;
+        flex: 1 1 100%;
+        font-size: 0.75rem;
+        color: var(--soft);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #strip.tall small {
+        display: block;
+      }
+      .compact .bubble {
+        max-width: 170px;
+        padding: 3px 7px 4px;
+        font-size: 0.75rem;
+        line-height: 1.25;
+      }
+      .compact .bubble b {
+        margin: -3px -7px 2px;
+        padding: 0 7px;
+      }
+      .compact .bubble i {
+        font-size: 0.75rem;
+      }
+      .compact .bubble i:has(+ span) {
+        display: none;
+      }
+      .compact .bubble span {
+        -webkit-line-clamp: 2;
+      }
+      .compact #card,
+      .compact #card:has(.limits, .phases) {
+        width: min(320px, 46vw);
+        max-height: 100%;
+        padding: 8px 10px;
+        font-size: 0.875rem;
+      }
+      .compact #card .limits {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .compact #card .meters {
+        gap: 6px;
+      }
+      .compact #empty {
+        top: 50%;
+        padding: 8px 14px;
+      }
+      .compact #chart {
+        max-height: 100%;
+      }
+      .compact.inside #tower,
+      .compact:not(.inside) :is(#scroller, #list, #strip) {
+        display: none;
+      }
+      .compact:not(.inside) #view {
+        flex: none;
+        overflow: visible;
+      }
+      .compact #lost {
+        position: fixed;
+        padding: 8px 14px;
+      }
+      .compact #tower {
+        flex: 1;
+        min-width: 0;
+        width: auto;
+        border: 0;
+      }
+      .compact :is(#tower h2, #floor-info, #roof) {
+        display: none;
+      }
+      .compact #building {
+        padding: 4px 6px;
+        overflow-x: hidden;
+      }
+      .compact .project {
+        padding: 2px 5px;
+        line-height: 17px;
+      }
+      /* una riga per piano: le finestre, il nome, chi c'è */
+      .compact .floor {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-right: 6px;
+        margin-bottom: 1px;
+        background: #1a2524;
+        font-size: 0.8125rem;
+        white-space: nowrap;
+      }
+      .compact .floor canvas {
+        flex: none;
+        width: 132px;
+        height: 22px;
+      }
+      .compact.roomy .floor canvas {
+        width: 264px;
+        height: 44px;
+      }
+      .compact .plate {
+        display: contents;
+      }
+      .compact .plate b {
+        flex: 0 0 26%;
+      }
+      .compact .crew {
+        order: 1;
+        display: flex;
+        gap: 10px;
+        flex: 1 1 0;
+        min-width: 0;
+        overflow: hidden;
+        font-size: 0.75rem;
+        color: var(--soft);
+      }
+      .compact .crew span {
+        flex: 0 1 auto;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      /* la prima cosa è la più importante: chi aspetta una risposta, o chi lavora */
+      .compact .crew span:first-child {
+        flex-shrink: 0;
+        max-width: 100%;
+      }
+      .compact .plate small {
+        order: 2;
+      }
+      .compact .floor .sign {
+        order: 3;
+        position: static;
+      }
+      .compact .floor[aria-current] {
+        background: #3a3215;
+      }
+      .compact:not(.roomy) #cab {
+        width: 13px;
+        height: 18px;
+        margin: 2px 1px;
+        border-width: 1px;
+        background:
+          linear-gradient(#0b1211 0 0) 5px 3px / 1px 12px no-repeat,
+          linear-gradient(#fff0bd, #e9c98a);
+      }
+      .compact:not(.roomy) :is(#tower-mover, #tower-boss) {
+        width: 15px;
+        margin-top: 0;
+      }
+      .compact:not(.roomy) #tower-mover {
+        left: 1px;
+      }
+      .compact:not(.roomy) #tower-boss {
+        left: 18px;
+      }
+      /* col dito servono pulsanti più grandi */
+      @media (pointer: coarse) {
+        .compact #bar {
+          height: 40px;
+        }
+        .compact.inside:has(#tower:not([hidden])) #back,
+        .compact #full {
+          width: 40px;
+          height: 40px;
+          background-origin: content-box;
+          padding: 7px 6px;
+        }
+        .compact #calls button {
+          min-height: 36px;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
         .bubble,
         .bubble.dots i {
@@ -1379,6 +1716,7 @@
       <button id="chart-toggle" type="button" aria-controls="chart" aria-expanded="false" data-t="page.whoWithWho"></button>
       <a class="quiet only-bare" href="/office?demo" data-t="page.demo"></a
       ><a class="only-demo" href="/office" data-t="page.realData"></a>
+      <button id="full" type="button" data-t-label="page.full" data-t-title="page.full"></button>
     </header>
     <div id="below" hidden><div id="note"></div></div>
     <main id="middle">
@@ -1432,6 +1770,7 @@
         </section>
       </div>
     </main>
+    <nav id="strip" data-t-label="page.strip" hidden><div id="strip-floors"></div></nav>
     <nav id="list" data-t-label="page.everything"></nav>
     <div id="news" role="status"></div>
     <script type="module" src="/office/office.mjs"></script>

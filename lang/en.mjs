@@ -71,6 +71,8 @@ export const EN = {
     closeCard: 'Close the card',
     closeChart: 'Close the chart',
     back: 'Back to the tower',
+    full: 'Full screen',
+    strip: 'The floors',
     /** Why there are no conversations, and what to do about it. */
     registry: {
       off: 'the T3 Code registry is not connected: set it in settings.json, under “registry”',
