@@ -11,6 +11,7 @@ import { buildTeam, changedPaths, lastCommit } from './team.mjs'
 import { T } from './lang/index.mjs'
 import { History } from './history.mjs'
 import { Registry, buildFloors, limitsOf } from './registry.mjs'
+import { Pushes } from './pushes.mjs'
 import {
   closeRun,
   copyOf,
@@ -423,6 +424,26 @@ export function createCollector({
       publish()
     }
   }
+  /**
+   * I progetti e le loro cartelle git: si riconoscono dalle cartelle di lavoro delle conversazioni aperte, e quello del piano
+   * principale anche da `projectGit`. Un progetto che lavora solo nella sua cartella di partenza non si sa dov'è.
+   */
+  const pushes = new Pushes()
+  let gitsOf = new Map()
+  function readPushes() {
+    const next = new Map(),
+      add = (project, git) => next.set(project, (next.get(project) ?? new Set()).add(git))
+    for (const t of rows?.threads ?? []) {
+      const git = t.folder && pushes.gitOf(t.folder)
+      if (git) add(t.project, git)
+    }
+    const main = rows?.threads.find(t => t.id === settings.main)
+    if (PROJECT_GIT && (main || !rows)) add(main?.project ?? '', path.resolve(PROJECT_GIT))
+    gitsOf = next
+    pushes.look(new Set([...next.values()].flatMap(s => [...s])), Date.now())
+  }
+  /** L'ultimo push recente di un progetto, o null. */
+  const pushedAt = project => Math.max(0, ...[...(gitsOf.get(project) ?? [])].map(g => pushes.last.get(g) ?? 0)) || null
   /** Nome, colore e quanto resta di ogni abbonamento: T3 riscrive questi file da solo ogni pochi minuti. */
   const limits = new Map()
   function readLimits() {
@@ -449,6 +470,7 @@ export function createCollector({
         branches,
         pulls: [...merged, ...pulls],
         accounts: Object.fromEntries([...limits].map(([id, l]) => [id, { name: l.account || l.provider, color: l.color }])),
+        pushedAt,
         now,
       })
     } catch (e) {
@@ -770,6 +792,8 @@ export function createCollector({
       ending: ending.map(b => ({ ...person(b.copy), host: b.host, text: b.build.text, start: b.start, end: b.end })),
       tower: towerView(team, now),
       limits: limitsView(now),
+      // senza il registro non ci sono piani: resta il progetto delle impostazioni
+      pushed: pushedAt(''),
       registry: registryState,
       settingsBroken: settings.broken,
       settingsWrong: settings.wrong,
@@ -837,6 +861,7 @@ export function createCollector({
     tick,
     readRegistry,
     readLimits,
+    readPushes,
     state: () => body,
     settings: () => settings,
     history,
@@ -859,6 +884,7 @@ export function createCollector({
       for (const [turn, every] of [
         [tick, 5000],
         [readRegistry, 2000],
+        [readPushes, 3000],
         [readLimits, 30000],
       ]) {
         const go = guarded(turn)

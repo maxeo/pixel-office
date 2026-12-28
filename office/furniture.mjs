@@ -540,6 +540,35 @@ export function drawLift(ctx, open) {
   ])
     for (let k = 0; k < 3; k++) box(ctx, x + i + k - 1, y - 2 + (i === 8 ? 2 - k : k), 1, 1, c)
 }
+const BALLOON = [3, 5, 7, 8, 8, 9, 9, 9, 9, 8, 8, 7, 6, 5, 4, 3, 2] // mezza larghezza di ogni riga
+/** Il pacco per GitHub: esce da terra, si gonfia il palloncino e sale. (x, y) è dove poggia. */
+export function drawParcel(ctx, { box: ready, balloon, x, y, up }) {
+  // l'ombra resta a terra solo finché sta per partire
+  if (!up) box(ctx, x - 9, y - 1, 18, 3, '#0b121155')
+  if (balloon) {
+    const n = Math.max(2, Math.round(BALLOON.length * balloon)),
+      foot = y - 13 - Math.round(9 * balloon)
+    box(ctx, x, foot, 1, y - 13 - foot, '#dfe8e5')
+    for (let j = 0; j < n; j++) {
+      const half = Math.max(1, Math.round(BALLOON[Math.floor((j * BALLOON.length) / n)] * balloon)),
+        row = foot - n + j
+      box(ctx, x - half - 1, row, half * 2 + 3, 1, C.ink)
+      box(ctx, x - half, row, half * 2 + 1, 1, '#e0913f')
+      box(ctx, x - half, row, Math.ceil(half / 2), 1, '#f6c177')
+    }
+    box(ctx, x - Math.round(3 * balloon), foot - n - 1, Math.round(6 * balloon) + 1, 1, C.ink)
+  }
+  // la scatola col nastro e la freccia verso l'alto
+  const h = Math.max(2, Math.round(13 * ready)),
+    top = y - h
+  frame(ctx, x - 9, top, 19, h, '#c08d52')
+  if (h < 13) return
+  box(ctx, x - 8, top + 1, 17, 2, '#e0b77c')
+  box(ctx, x - 1, top + 1, 3, 2, '#efe0bd')
+  box(ctx, x, top + 4, 1, 7, '#3a2716')
+  box(ctx, x - 1, top + 5, 3, 1, '#3a2716')
+  box(ctx, x - 2, top + 6, 5, 1, '#3a2716')
+}
 /** La fotocopiatrice; `p` da 0 a 1 mentre lavora: la luce passa una volta sola, da sinistra a destra. */
 export function drawCopier(ctx, p) {
   const { x, w } = COPIER,

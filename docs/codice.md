@@ -17,6 +17,7 @@ JavaScript senza librerie e senza compilazione, più un lettore in Python. I dis
 | `registry.py` | legge il registro di T3 Code |
 | `registry.mjs` | dalle righe del registro ai piani, alle persone e agli eventi |
 | `lang/` | tutti i testi, in italiano e inglese, e il nome del progetto |
+| `pushes.mjs` | quando è partito un push verso GitHub, dai registri di git |
 | `cards.mjs` | i pezzi scritti delle schede |
 | `office.html` | struttura e stile della pagina |
 
@@ -30,6 +31,7 @@ Nella cartella `office/`:
 | `events.mjs` | che cosa è cambiato fra due stati |
 | `boss.mjs` | le scene fra il capo, gli agenti, il fattorino e chi guida un piano nato da un altro |
 | `switches.mjs` | la scena di chi cambia fornitore o abbonamento: chi aspetta il suo turno e che cartellino si vede intanto |
+| `parcel.mjs` | il pacco che parte quando un progetto pubblica su GitHub |
 | `actors.mjs`, `path.mjs` | camminate, pose e percorsi |
 | `plan.mjs` | la pianta: misure, mobili, posti, passaggi |
 | `view.mjs` | un fotogramma: che cosa va davanti e che cosa dietro |

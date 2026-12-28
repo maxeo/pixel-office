@@ -37,8 +37,9 @@ import {
 import { findPath } from './office/path.mjs'
 import { browsersOf, floorView, latestFloor, openProblems, peopleOf, placeBodies } from './office/scene.mjs'
 import { CUT, blocksOf, boxToPage, nearest, stripOf, toPage, toRoom, viewOf } from './office/blocks.mjs'
-import { compareStates, forksBetween, mergesBetween, movesBetween, operationsBetween, switchesBetween, talkNews } from './office/events.mjs'
+import { compareStates, forksBetween, mergesBetween, movesBetween, operationsBetween, publishedBetween, switchesBetween, talkNews } from './office/events.mjs'
 import { BossScenes, variantOf } from './office/boss.mjs'
+import { INFLATE, PACK, Parcel, RISE } from './office/parcel.mjs'
 import { Switches } from './office/switches.mjs'
 import { Actor } from './office/actors.mjs'
 import { crewHtml, floorsOf, laddersOf } from './office/tower.mjs'
@@ -1972,4 +1973,92 @@ test('cambio di abbonamento: i nomi, la scheda e i momenti della Dimostrazione',
   const used = new Map([['regia', { name: '<Tre>', at: state.now - 120000 }]])
   assert.ok(cardOf('person:regia', { ...data, used }, state.now).includes(T.card.usedBefore('&lt;Tre&gt;', '2 min')))
   assert.ok(!cardOf('person:regia', data, state.now).includes('&lt;Tre&gt;'))
+})
+
+test('push: si racconta solo quello visto accadere, sul piano che si guarda', () => {
+  const at = (pushed, now, floor = { id: 'f' }) => ({ now, floor: { ...floor, pushed } }),
+    seen = (a, b, opened = NOW - 60000) => publishedBetween(a, b, opened)
+  assert.equal(seen(at(null, NOW), at(NOW + 1000, NOW + 3000)), true)
+  assert.equal(seen(at(NOW - 9000, NOW), at(NOW - 9000, NOW + 3000)), false)
+  assert.equal(seen(null, at(NOW, NOW + 3000)), false, 'aprendo la pagina')
+  assert.equal(seen(at(null, NOW), at(NOW - 5000, NOW + 3000), NOW - 2000), false, 'partito prima che si aprisse')
+  assert.equal(seen(at(null, NOW), at(NOW + 1000, NOW + 90000)), false, 'dopo un vuoto')
+  assert.equal(seen(at(null, NOW), at(NOW + 1000, NOW + 3000, { id: 'g' })), false)
+  assert.equal(seen(at(NOW, NOW), at(null, NOW + 3000)), false)
+  // senza registro conta il progetto delle impostazioni
+  assert.equal(seen({ now: NOW, floor: null, pushed: null }, { now: NOW + 3000, floor: null, pushed: NOW + 1000 }), true)
+})
+
+function makeParcel() {
+  const s = { said: [], full: false, still: false, time: 0 }
+  s.parcel = new Parcel({ blocked: () => s.full, calm: () => s.still, tell: () => s.said.push(Math.round(s.time * 10) / 10) })
+  s.run = seconds => {
+    const looks = []
+    for (let i = 0; i < seconds * 20; i++) {
+      s.parcel.update((s.time += 0.05))
+      if (s.parcel.look) looks.push(s.parcel.look)
+    }
+    return looks
+  }
+  return s
+}
+
+test('push: il pacco si fa, si gonfia il palloncino e sale fuori dalla stanza', () => {
+  const s = makeParcel(),
+    length = PACK + INFLATE + RISE
+  assert.ok(length >= 3 && length <= 6)
+  s.parcel.add(0)
+  const looks = s.run(length + 1)
+  for (let i = 1; i < looks.length; i++) {
+    assert.ok(looks[i].y <= looks[i - 1].y, 'non torna mai giù')
+    assert.ok(looks[i].box >= looks[i - 1].box && looks[i].balloon >= looks[i - 1].balloon)
+    if (looks[i].up) assert.deepEqual([looks[i].box, looks[i].balloon], [1, 1])
+  }
+  assert.ok(looks.at(-1).y < 0)
+  assert.deepEqual([s.parcel.look, s.said.length], [null, 1])
+})
+
+test('push: più push vicini fanno una scena sola, e quelli dopo un’altra', () => {
+  const s = makeParcel()
+  for (let i = 0; i < 5; i++) {
+    s.parcel.add(s.time)
+    s.run(3)
+  }
+  assert.equal(s.said.length, 1)
+  s.run(20)
+  s.parcel.add(s.time)
+  s.run(6)
+  assert.equal(s.said.length, 2)
+})
+
+test('push: aspetta il posto per il fumetto, con meno movimento lo dice, e cambiando piano smette', () => {
+  const s = makeParcel()
+  s.full = true
+  s.parcel.add(0)
+  assert.deepEqual([s.run(5).length, s.said.length], [0, 0])
+  s.full = false
+  assert.ok(s.run(1).length > 0)
+  s.parcel.drop()
+  assert.deepEqual([s.run(6).length, s.said.length], [0, 0])
+  const busy = makeParcel()
+  busy.full = true
+  busy.parcel.add(0)
+  assert.deepEqual([busy.run(25).length, busy.said.length], [0, 1], 'se non si libera lo dice e basta')
+  const still = makeParcel()
+  still.still = true
+  still.parcel.add(0)
+  assert.deepEqual([still.run(6).length, still.said.length], [0, 1])
+})
+
+test('push: nella Dimostrazione pubblicano due progetti, e due push vicini fanno un pacco', () => {
+  const at = (t, floor) => floorView(translate(demoState(t, NOW)), floor),
+    when = floor => {
+      const out = []
+      for (let t = 1; t < DEMO_LENGTH; t++) {
+        if (t >= 56 && t <= 62) continue
+        if (publishedBetween(at(t - 1, floor), at(t, floor), NOW)) out.push(t)
+      }
+      return out
+    }
+  assert.deepEqual([when('demo-casa'), when('demo-cuffie'), when('demo-sito')], [[34, 37], [26], []])
 })

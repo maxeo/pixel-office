@@ -47,6 +47,7 @@ import {
   drawCopier,
   drawBeam,
   drawCloth,
+  drawParcel,
   drawProjector,
   PLATE,
   tintOfFloor,
@@ -146,6 +147,7 @@ export function drawScene(ctx, s) {
   marks(ctx, walking, s)
   ctx.drawImage(front, 0, 0)
   if (s.held) heldTag(ctx, s.held)
+  if (s.parcel) drawParcel(ctx, s.parcel)
   for (const f of s.floats) floater(ctx, f, t)
   for (const p of s.planes) plane(ctx, p, t)
   if (party > t && !still) confetti(ctx, t, party)

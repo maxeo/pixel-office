@@ -17,6 +17,7 @@ JavaScript with no libraries and no build step, plus a reader in Python. The dra
 | `registry.py` | reads the T3 Code database |
 | `registry.mjs` | from the database rows to floors, people and events |
 | `lang/` | every text, in Italian and English, and the name of the project |
+| `pushes.mjs` | when a push to GitHub went out, from the git logs |
 | `cards.mjs` | the written pieces of the cards |
 | `office.html` | structure and style of the page |
 
@@ -30,6 +31,7 @@ In the `office/` folder:
 | `events.mjs` | what changed between two states |
 | `boss.mjs` | the scenes between the boss, the agents, the courier and whoever leads a floor born from another |
 | `switches.mjs` | the scene of whoever switches provider or subscription: who waits for a turn and which tag shows meanwhile |
+| `parcel.mjs` | the parcel that leaves when a project publishes to GitHub |
 | `actors.mjs`, `path.mjs` | walks, poses and routes |
 | `plan.mjs` | the floor plan: sizes, furniture, places, passages |
 | `view.mjs` | one frame: what goes in front and what behind |

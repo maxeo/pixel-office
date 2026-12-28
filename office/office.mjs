@@ -4,7 +4,7 @@ import { NAME, T, fillPage, person, translate } from '../lang/index.mjs'
 import { Actor } from './actors.mjs'
 import { BossScenes } from './boss.mjs'
 import { blocksOf, boxToPage, nearest, toPage as pageOf, stripOf, toRoom, viewOf } from './blocks.mjs'
-import { compareStates, doneKey, forksBetween, mergesBetween, movesBetween, operationsBetween, switchesBetween, talkNews } from './events.mjs'
+import { compareStates, doneKey, forksBetween, mergesBetween, movesBetween, operationsBetween, publishedBetween, switchesBetween, talkNews } from './events.mjs'
 import { createFeed } from './feed.mjs'
 import { DEMO_LENGTH, demoState } from './demo.mjs'
 import {
@@ -25,6 +25,7 @@ import {
 import {
   AGENDA,
   AT_REGIA,
+  DISPATCH,
   DONE_BOARD,
   DOOR,
   HEIGHT,
@@ -54,6 +55,7 @@ import { BOSS_LOOK, COURIER_LOOK, LEAD, looksOf } from './sprites.mjs'
 import { drawRide } from './furniture.mjs'
 import { forget, picture } from './canvas.mjs'
 import { animateTower, floorsOf, freeLadders, holdLadder, outside, renderTower, rideTower, setupTower, stillTower } from './tower.mjs'
+import { Parcel } from './parcel.mjs'
 import { Switches } from './switches.mjs'
 import { bodyBox, drawScene, signBoxes } from './view.mjs'
 
@@ -134,6 +136,7 @@ function apply(next, moves = new Map()) {
     operations = operationsBetween(state, next),
     first = !actors.size,
     changes = steady ? switchesBetween(state, next) : []
+  const published = steady && publishedBetween(state, next, opened)
   steady = !document.hidden
   state = next
   version++
@@ -193,6 +196,7 @@ function apply(next, moves = new Map()) {
   }
   if (state.tower && state.tower.boss !== state.floor.id) scenes.called()
   switched(changes, first)
+  if (published && !first && watched(floorId)) parcel.add(seconds())
   const live = new Set(state.recent.map(doneKey))
   for (const k of hiddenSheets) if (!live.has(k)) hiddenSheets.delete(k)
 }
@@ -235,6 +239,11 @@ function moveIn(a, spot, move, turn) {
 let steady = false
 /** Che cosa usava prima chi è cambiato sotto gli occhi della pagina: persona → { name, at, instance }, `instance` è quella nuova. */
 const used = new Map()
+/** Le scene brevi non si riprendono: dopo un vuoto, o altrove, si vede com'è adesso. */
+function dropShort() {
+  switches.drop()
+  parcel.drop()
+}
 const switches = new Switches({
   actor: id => actors.get(id) ?? null,
   // chi ha una build ha già percentuale e fasi sopra la testa: cambia il cartellino e lo dice
@@ -262,6 +271,25 @@ function switched(changes, first) {
   switches.add(changes)
   if (calm.matches) switches.update(seconds())
 }
+
+// ---- qualcosa è stato pubblicato su GitHub
+
+let opened = Infinity // l'ora del primo dato mostrato: prima di allora la pagina non c'era
+const parcel = new Parcel({
+  calm: () => calm.matches,
+  blocked: () => !!switches.current || bubblesFull(),
+  tell: () =>
+    say({
+      now: true,
+      key: 'parcel',
+      name: 'GitHub',
+      color: '#e0913f',
+      joke: joke('published'),
+      fact: T.bubbles.published(state.floor?.alone || state.floor?.project === T.people.noProject ? '' : state.floor?.project),
+      tone: 'plain',
+      anchor: () => ({ x: DISPATCH.x, y: DISPATCH.y - 2 }),
+    }),
+})
 
 // ---- piani che nascono da un altro, e che ci si riuniscono
 
@@ -712,8 +740,8 @@ function idleLife(t) {
         ])
     }
   }
-  // chi cambia cartellino ha la precedenza sulle chiacchiere
-  if (switches.waiting.size) return
+  // chi cambia cartellino e il pacco in partenza hanno la precedenza sulle chiacchiere
+  if (switches.waiting.size || parcel.flying) return
   if (t > nextVisit && !bubbleCount()) {
     nextVisit = t + 35 + Math.random() * 25
     nextTalk = t + 22
@@ -736,13 +764,13 @@ let last = 0,
   pace = 1 / 30,
   drawnAt = 0
 const lively = () =>
-  ride || (!calm.matches && !broken && (party > seconds() || planes.length > 0 || switches.current || [...actors.values()].some(a => a.walking)))
+  ride || (!calm.matches && !broken && (party > seconds() || planes.length > 0 || switches.current || parcel.flying || [...actors.values()].some(a => a.walking)))
 function frame() {
   timer = 0
   if (document.hidden) return
   // qui la stanza non si vede: niente disegni, si tiene aggiornata solo la scheda aperta
   if ((phone || small) && (!inside || away)) {
-    switches.drop()
+    dropShort()
     if (state && inside) followCard()
     if (pinned)
       timer = setTimeout(() => {
@@ -763,6 +791,7 @@ function frame() {
       // un cambio di cartellino dura poco: il capo e gli altri aspettano che sia finito
       switches.update(t)
       if (!switches.current) scenes.update(t)
+      parcel.update(t)
       straighten()
       planes = planes.filter(p => t - p.born < p.time)
       for (const a of actors.values()) {
@@ -820,6 +849,7 @@ function draw(t) {
     copying: copying === null ? null : Math.min(1, (t - copying) / 3.2),
     looks,
     held: switches.held,
+    parcel: parcel.look,
     tagOf: (...who) => switches.tagOf(...who),
     tables,
     problems,
@@ -910,7 +940,7 @@ function goTo(id, then) {
 }
 function arrive() {
   freeLadders()
-  switches.drop()
+  dropShort()
   state = null
   bodies = []
   actors.clear()
@@ -1358,7 +1388,7 @@ function readDemo() {
     demoStart = Date.now()
     state = null
     stillTower()
-    switches.drop()
+    dropShort()
     used.clear()
     actors.clear()
   }
@@ -1371,7 +1401,7 @@ let shownAt = 0 // quando è arrivato l'ultimo stato mostrato bene
 /** La stanza riparte da capo con quello che c'è adesso. */
 function restart() {
   freeLadders()
-  switches.drop()
+  dropShort()
   state = null
   actors.clear()
   visitors.clear()
@@ -1396,6 +1426,7 @@ async function showState(next) {
   raw = next = translated
   received = Date.now()
   broken = unusable = false
+  opened = Math.min(opened, next.now)
   // la Dimostrazione si propone solo a chi non ha ancora collegato niente
   document.body.classList.toggle('bare', !demo && next.registry === 'off' && !next.builds && !next.repository)
   if (next.tower) {
@@ -1440,7 +1471,7 @@ async function showState(next) {
 function lost(error, good, arrived) {
   stillTower()
   steady = false
-  switches.drop()
+  dropShort()
   broken = true
   unusable = arrived
   if (arrived) {
@@ -1476,7 +1507,7 @@ const watchDensity = () =>
 watchDensity()
 calm.addEventListener('change', () => {
   if (calm.matches) stillTower()
-  switches.drop()
+  dropShort()
   if (state) {
     for (const a of actors.values()) {
       a.skip()
@@ -1508,7 +1539,7 @@ document.addEventListener('visibilitychange', () => {
   stillTower()
   steady = false
   if (document.hidden) {
-    switches.drop()
+    dropShort()
     if (timer < 0) cancelAnimationFrame(-timer)
     else clearTimeout(timer)
     timer = 0

@@ -95,6 +95,12 @@ const SWITCHING = [
   ['disegno', 16, 0],
   ['esportazione', 49, 3],
 ]
+/** Quando un progetto pubblica su GitHub: [progetto, secondi]. Due push vicini fanno un pacco solo. */
+const PUSHING = [
+  ['print', 26],
+  ['example', 34],
+  ['example', 37],
+]
 const task = (id, schedule, more) => ({
   id,
   title: T.demo.example(T.demo.tasks[id]),
@@ -163,6 +169,7 @@ function demoTower(t, base) {
     project: projects[project] ?? '',
     projectAt: ORDER.indexOf(project),
     pullCount: people[0]?.pulls.length ?? 0,
+    pushed: PUSHING.findLast(([p, at]) => p === project && on(at))?.[1] * 1000 + base || null,
     title: T.demo.example(T.demo.floors[id].toLowerCase()),
     main: false,
     created: base - age * MIN,

@@ -347,9 +347,9 @@ export const setBubbleLimit = (n, all = false) => {
  * `anchor` dà la punta in pixel della tela; `key` evita due fumetti della stessa persona; con `keep` il fumetto resta finché
  * risponde vero.
  */
-export function say({ key, joke, fact, tone = 'plain', anchor, name = '', color = '', started, ms, keep }) {
+export function say({ key, joke, fact, tone = 'plain', anchor, name = '', color = '', started, ms, keep, now = false }) {
   if (fact) $('news').textContent = name ? `${name}: ${fact}` : fact
-  waiting.push({ key, joke, fact, tone, anchor, name, color, started, ms, keep })
+  waiting.push({ key, joke, fact, tone, anchor, name, color, started, ms, keep, now })
   if (waiting.length > 8) waiting.shift()
 }
 /** Cambio di piano: via i fumetti di prima. */
@@ -368,8 +368,10 @@ export function updateBubbles(toPage, bounds, now, heads, seen) {
       bubbles[i].el.remove()
       bubbles.splice(i, 1)
     }
-  for (let i = 0; i < waiting.length && bubbles.filter(b => !b.keep).length < limit; i++) {
+  for (let i = 0; i < waiting.length; i++) {
     const b = waiting[i]
+    // `now`: accompagna una scena in corso, non può arrivare dopo. Dove c'è poco posto fa la fila anche lui
+    if (!(b.now && !tight) && bubbles.filter(x => !x.keep).length >= limit) continue
     if (bubbles.some(x => x.key === b.key)) continue
     waiting.splice(i--, 1)
     const el = (b.el = document.createElement('div'))

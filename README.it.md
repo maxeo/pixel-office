@@ -82,7 +82,7 @@ La pagina può seguire anche le build Android con Gradle, su questo PC e su altr
 | `builds` | La cartella dove scrive lo script ([che cosa contiene](docs/dati.md#build)). |
 | `buildScript` | Il nome dello script. Di solito `build.sh`. |
 | `computers` | Al massimo tre: `first` e `second` (via ssh) e `here` (questo, che si vede sempre e su ogni piano: qui gli si dà un nome). Ognuno ha `id`, `name`, `slots` (i nomi dei posti per le build) e `usual` (quante build insieme sono normali); gli altri due anche `host` (il nome per ssh) e `folder` (scritta così: `/c/builds`). |
-| `projectGit` | La cartella `.git` del progetto, per trovare le cartelle di lavoro. |
+| `projectGit` | La cartella `.git` del progetto, per trovare le cartelle di lavoro e vedere i push. |
 | `repository` | Il progetto su GitHub, `nome/progetto`, per le PR. |
 | `programs` | Percorsi diversi dai soliti per `bash`, `ssh`, `git`, `gh`, `nvidia`. |
 

@@ -14,6 +14,7 @@
 | Build e carico degli altri computer | ssh | 15 secondi | `builds` e `computers` |
 | PR | GitHub CLI | 60 secondi | `repository` |
 | Ultime modifiche nelle cartelle | git, senza lucchetti | 45 secondi | `projectGit` |
+| Push verso GitHub | registri che git tiene sul disco, senza rete | 3 secondi | un progetto git |
 | Scheda video di questo PC | `nvidia-smi` | 15 secondi | scheda NVIDIA |
 
 ## Che cosa non viene mai letto o mostrato
@@ -68,6 +69,18 @@ Se chi lo usa ha cominciato prima delle righe lette, la scheda dice «da più di
 T3 Code non dice se un fork va avanti per conto suo: la pagina non lo dice nemmeno lei. Una riunione non chiude il fork: il suo piano resta finché la conversazione è aperta. Se la tabella delle riunioni manca o è diversa, tutto il resto funziona. Ogni fork aperto costa una richiesta con indice ogni 8 secondi.
 
 Un messaggio conta come scritto dalla persona solo se il registro lo dice. Notifiche, automazioni e messaggi fra agenti no.
+
+## I push verso GitHub
+
+A ogni push riuscito git scrive una riga in `logs/refs/remotes/REMOTO/RAMO`, nella cartella git del progetto: è lì che la pagina lo vede, senza rete, senza lanciare git e senza leggere comandi.
+
+- *Che cosa si tiene*: solo l'ora delle righe che finiscono con `update by push`. Le stesse righe contengono anche nome ed email di chi ha scritto e i codici dei commit: si leggono, perché stanno nello stesso file, ma si scartano subito e non arrivano in pagina, su disco o nei messaggi del server. Non esce nemmeno il nome del ramo. I fetch (`fetch`) non contano.
+- *Quali remoti*: solo quelli con l'indirizzo su `github.com`, letto da `config`. L'indirizzo può contenere una chiave: si guarda soltanto se è di GitHub.
+- *Quali file*: solo i registri toccati negli ultimi dieci minuti; gli altri non si aprono.
+- *Quale progetto*: lo dicono le cartelle di lavoro delle conversazioni aperte (`worktreePath`), che la pagina legge già; una copia rimanda alla cartella git comune (`commondir`). Per il progetto del piano principale vale anche `projectGit`. Un progetto che lavora solo nella sua cartella di partenza, senza copie, non si sa dov'è: i suoi push non si vedono.
+- *Di chi è*: git non lo dice, e la pagina non indovina. Il push è del progetto: il pacco parte su ognuno dei suoi piani, senza il nome di nessuno.
+
+Si vedono i push fatti da questo PC, con qualunque programma usi git. Non quelli fatti da un altro computer o dal sito, e nemmeno le PR unite lì. La pagina racconta solo quelli partiti mentre è aperta.
 
 ## Build
 

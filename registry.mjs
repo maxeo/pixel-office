@@ -253,9 +253,10 @@ export function relocate(rows, moved = {}) {
  * il numero. `settings`: `floors` (nomi belli), `main` (il piano con build ed emulatori),
  * `threads` (pezzo del codice di un thread → nome dell'agente o cartella dell'aiutante) serve solo dove l'abbinamento da soli
  * non riesce; `moved` dice chi si è trasferito (`relocate`).
- * `team` viene da workers.json, `branches` (ramo → cartella) da git e `pulls` da GitHub.
+ * `team` viene da workers.json, `branches` (ramo → cartella) da git e `pulls` da GitHub;
+ * `pushedAt` dà l'ultimo push di un progetto.
  */
-export function buildFloors(rows, { settings = {}, team = [], branches = new Map(), pulls = [], accounts = {}, now }) {
+export function buildFloors(rows, { settings = {}, team = [], branches = new Map(), pulls = [], accounts = {}, pushedAt = () => null, now }) {
   const raw = relocate(rows, settings.moved),
     all = new Map(raw.threads.map(t => [t.id, t])),
     called = raw.threads.filter(t => t.relation === 'subagent'),
@@ -362,6 +363,8 @@ export function buildFloors(rows, { settings = {}, team = [], branches = new Map
         title: root.title,
         ...projectOf(raw, root.project),
         pullCount: root.pullCount,
+        // del progetto, non di questa conversazione: git non dice chi è stato
+        pushed: pushedAt(root.project),
         main,
         // le cartelle di chi si è trasferito: qui non fanno più comparire nessuno, se non ci gira una build
         away: main ? raw.threads.filter(t => t.home === root.id).flatMap(t => known.get(t.id)?.copies ?? []) : [],

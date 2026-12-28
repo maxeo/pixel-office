@@ -65,6 +65,18 @@ export function switchesBetween(before, after) {
   })
 }
 
+/** L'ultimo push del progetto di questo piano; senza il registro, quello del progetto delle impostazioni. */
+const pushedOf = state => (state.floor && !state.floor.alone ? state.floor.pushed : state.pushed) ?? 0
+/**
+ * Se fra due stati di fila dello stesso piano il suo progetto è stato pubblicato su GitHub. `opened` è quando si è aperta la
+ * pagina: quello che è partito prima non si racconta.
+ */
+export function publishedBetween(before, after, opened) {
+  if (!before || !after || before.floor?.id !== after.floor?.id || !(after.now - before.now < GAP)) return false
+  const at = pushedOf(after)
+  return at > pushedOf(before) && at > opened && after.now - at < JUST
+}
+
 /** Una nascita o una riunione si recita solo se è di adesso: chi riapre una conversazione, o la pagina, non la rivede. */
 const JUST = 2 * 60000
 const originOf = (tower, f) => tower.floors.find(o => o.id === f.fork.from)

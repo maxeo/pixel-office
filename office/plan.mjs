@@ -44,6 +44,8 @@ for (const s of Object.values(SCREENS)) s.box = { x: s.cloth.x, y: s.cloth.y - 4
 export const screenOf = main => SCREENS[main ? 'main' : 'plain']
 export const DONE_BOARD = { x: 500, y: 160, w: 128, h: 32 }
 export const DOOR = at(4, 35, 'down')
+/** Da dove partono i pacchi per GitHub: un angolo libero su ogni piano, vicino all'ascensore. */
+export const DISPATCH = { x: 119, y: 248 }
 
 const row = (n, x, y, step, w) => Array.from({ length: n }, (_, i) => ({ x: x + i * step, y, w, h: 16 }))
 /**

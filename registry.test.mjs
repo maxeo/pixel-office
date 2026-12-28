@@ -277,6 +277,12 @@ test('registro finto: persone, stati, messaggi e nessun testo riservato', { skip
     const floors = buildFloors({ ...raw, threads }, { settings: { main: 'casa' }, team, now: NOW }).floors
     return floors.flatMap(f => f.people).find(p => p.id === 'foto').instance
   }
+  // l'ultimo push è del progetto: ce l'hanno tutti i suoi piani, e nessuna persona
+  const asked = []
+  const pushed = buildFloors(raw, { settings: { main: 'casa' }, team, now: NOW, pushedAt: id => (asked.push(id), NOW - 1000) })
+  assert.deepEqual(pushed.floors.map(f => f.pushed), [NOW - 1000, NOW - 1000])
+  assert.deepEqual([...new Set(asked)], ['p1'])
+  assert.ok(!JSON.stringify(pushed.floors.map(f => f.people)).includes('pushed'))
   const { live, run } = raw.threads.find(t => shortId(t.id) === 'foto')
   assert.equal(using({ live: { ...live, provider: 'codex' }, run: { ...run, provider: 'claudeAgent_2' } }), 'codex')
   assert.equal(using({ live: null, run: { ...run, provider: 'claudeAgent_2' } }), 'claudeAgent_2')

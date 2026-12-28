@@ -86,6 +86,8 @@ La striscia sopra la scrivania ha quattro icone: **preparazione** (ingranaggio),
 
 Foglio verde con la spunta: controlli passati. Giallo coi puntini: in corso. Rosso con la X: falliti. Grigio: nessun controllo, o stato non letto. Sulla lavagna ce ne stanno quattro; «+2» vuol dire altre due, e il clic sulla lavagna le elenca tutte.
 
+Quando il progetto del piano pubblica qualcosa su GitHub (un push da questo PC), vicino all'ascensore si prepara un **pacco**, si gonfia un palloncino e il pacco se ne va dal soffitto. Il fumetto dice quale progetto. Non lo porta nessuno, perché git non dice chi è stato: se il progetto ha più piani, si vede su tutti. Più push in mezzo minuto fanno un pacco solo, e quelli partiti prima di aprire la pagina non si rivedono.
+
 ## Gli abbonamenti
 
 ![Il tabellone e la sua scheda](images/abbonamenti.png)

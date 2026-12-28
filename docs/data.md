@@ -14,6 +14,7 @@
 | Builds and load of the other computers | ssh | 15 seconds | `builds` and `computers` |
 | Pull requests | GitHub CLI | 60 seconds | `repository` |
 | Latest changes in the folders | git, without locks | 45 seconds | `projectGit` |
+| Pushes to GitHub | logs that git keeps on disk, no network | 3 seconds | a git project |
 | Graphics card of this PC | `nvidia-smi` | 15 seconds | an NVIDIA card |
 
 ## What is never read or shown
@@ -68,6 +69,18 @@ If the agent started before the rows that were read, the card says "for more tha
 T3 Code does not say whether a fork goes on by itself, so the page does not say it either. A merge does not close the fork: its floor stays as long as the conversation is open. If the table of merges is missing or different, everything else works. Every open fork costs one indexed query every 8 seconds.
 
 A message counts as written by the person only if the database says so. Notifications, automations and messages between agents do not.
+
+## Pushes to GitHub
+
+At every successful push git writes a line in `logs/refs/remotes/REMOTE/BRANCH`, in the git folder of the project: that is where the page sees it, with no network, without running git and without reading commands.
+
+- *What is kept*: only the time of the lines that end with `update by push`. The same lines also hold the name and email of the author and the commit ids: they are read, because they are in the same file, but thrown away at once and never reach the page, the disk or the messages of the server. Not even the branch name comes out. Fetches (`fetch`) do not count.
+- *Which remotes*: only those with an address on `github.com`, read from `config`. The address may hold a key: the only thing checked is whether it is GitHub.
+- *Which files*: only the logs touched in the last ten minutes; the others are not opened.
+- *Which project*: the work folders of the open conversations (`worktreePath`), which the page already reads, tell it; a worktree points to the common git folder (`commondir`). For the project of the main floor `projectGit` counts too. For a project that only works in its starting folder, with no worktrees, the place is not known: its pushes are not shown.
+- *Whose it is*: git does not say, and the page does not guess. The push belongs to the project: the parcel leaves on each of its floors, with nobody's name.
+
+The page sees the pushes made from this PC, with any program that uses git. Not those made from another computer or on the website, nor PRs merged there. It only tells those that happen while it is open.
 
 ## Builds
 

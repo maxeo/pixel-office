@@ -86,6 +86,8 @@ The strip above the desk has four icons: **setup** (gear), **code** (brackets), 
 
 Green sheet with a tick: checks passed. Yellow with dots: running. Red with an X: failed. Grey: no checks, or state not read. The board holds four; "+2" means two more, and a click on the board lists them all.
 
+When the project of the floor publishes something to GitHub (a push from this PC), a **parcel** is packed near the lift, a balloon inflates and the parcel leaves through the ceiling. The bubble says which project. Nobody carries it, because git does not say who did it: if the project has several floors, it shows on all of them. Several pushes within half a minute make one parcel, and those made before the page was opened are not replayed.
+
 ## Subscriptions
 
 ![The board and its card](images/subscriptions.png)
