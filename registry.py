@@ -24,12 +24,15 @@ THREAD = f"""thread_id id, project_id project, title, created_at created, update
 MAIN = f"deleted_at IS NULL AND archived_at IS NULL AND {field('lineage.relationshipToParent')} IS NOT 'subagent'"
 
 QUERIES = {
-    'open': f"SELECT {THREAD} FROM {P}threads WHERE {MAIN} AND {field('settledOverride')} IS NOT 'settled'",
+    # prima i codici, che stanno per intero in un indice di T3, poi i campi: altrimenti a ogni giro SQLite leggerebbe tutte le
+    # conversazioni, anche quelle chiuse da mesi
+    'open': f"""SELECT {THREAD} FROM {P}threads WHERE thread_id IN (
+          SELECT thread_id FROM {P}threads WHERE {MAIN} AND {field('settledOverride')} IS NOT 'settled')""",
     'closed': f"SELECT count(*) n FROM {P}threads WHERE {MAIN} AND {field('settledOverride')} IS 'settled'",
-    'kids': f"""SELECT {THREAD}
-        FROM {P}threads
-        WHERE {field('lineage.rootThreadId')} = ? AND deleted_at IS NULL
-        AND ({field('settledOverride')} IS NOT 'settled' OR updated_at > ?)""",
+    'kids': f"""SELECT {THREAD} FROM {P}threads WHERE thread_id IN (
+          SELECT thread_id FROM {P}threads
+          WHERE deleted_at IS NULL AND archived_at IS NULL AND {field('lineage.relationshipToParent')} = 'subagent'
+          AND ({field('settledOverride')} IS NOT 'settled' OR updated_at > ?)) ORDER BY created_at""",
     # un agente riceve più compiti, uno per riga: conta quello ancora aperto, non l'ultimo toccato (anche la consegna lo tocca)
     'agents': f"""SELECT subagent_id id, child_thread_id thread, status, started_at started, updated_at updated
         FROM {P}subagents
@@ -179,10 +182,10 @@ def read(path):
 
         roots, closed = rows('open'), kept('closed', SLOW, lambda: first('closed')['n'])
         threads = {t['id']: t for t in roots}
-        for root in {t['root'] or t['id'] for t in roots}:
-            for t in rows('kids', root, stamp(600)):
-                if t['relation'] == 'subagent':
-                    threads.setdefault(t['id'], t)
+        tops = {t['root'] or t['id'] for t in roots}
+        for t in rows('kids', stamp(600)):
+            if t['root'] in tops:
+                threads.setdefault(t['id'], t)
         for t in threads.values():
             i = t['id']
             live, busy = first('live', i), memory.get(('busy', i))
