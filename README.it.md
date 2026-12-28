@@ -51,12 +51,25 @@ Tutte facoltative. Si copia `settings.example.json` in `settings.json` e si tien
 | `floors` | Nomi più belli per i piani: codice della conversazione → nome. |
 | `main` | Il codice della conversazione principale: il piano con le build, gli emulatori e gli altri computer. |
 | `threads` | Solo se un agente non viene riconosciuto: pezzo del codice della conversazione → sua cartella o suo nome. |
+| `moved` | Chi si è trasferito: codice dell'agente → codice della conversazione dove lavora adesso. |
 | `python` | Il programma Python, se non è `python`. |
 | `port` | La porta della pagina. Di solito 8790. |
 
 `language`, `port` e le voci qui sotto si leggono all'avvio; le altre subito. Una voce del tipo sbagliato non si usa, e la pagina dice quale.
 
 Il codice di una conversazione, per `floors` e `main`, sta nell'indirizzo della pagina: si fa clic sul suo piano e si copia quello che viene dopo `floor=`. Se c'è `%3A`, al suo posto si scrive `:`.
+
+**Trasferire un agente.** In T3 Code un agente resta per sempre della conversazione che l'ha chiamato. Se ormai lavora per un'altra, lo si scrive in `moved` e la pagina gli fa cambiare piano, con gli agenti che ha chiamato lui:
+
+```json
+{
+  "moved": {
+    "thread:delegated-task:command%3Aesempio%3Adelegate-task%3Agrafica-1": "thread-del-sito-nuovo"
+  }
+}
+```
+
+I codici degli agenti, per intero, li elenca `python registry.py "$HOME/.t3/userdata/statev2.sqlite" --agents`: si copiano così come sono, coi loro `%3A`. Se l'agente o la conversazione non ci sono, la voce non si usa e la pagina lo dice. In T3 Code non cambia niente: chi gli ha dato il compito continua ad aspettarlo.
 
 ### Build, cartelle e PR
 

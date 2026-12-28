@@ -628,6 +628,7 @@
         box-shadow: 0 0 0 2px #0b1211;
       }
       #cab,
+      #tower-mover,
       #tower-boss {
         position: absolute;
         left: 0;
@@ -644,6 +645,13 @@
           linear-gradient(#0b1211 0 0) 12px 6px / 2px 26px no-repeat,
           linear-gradient(#fff0bd, #e9c98a);
         border: 2px solid #f0c64a;
+      }
+      #tower-mover {
+        left: 4px;
+        margin-top: 7px;
+        z-index: 3;
+        image-rendering: pixelated;
+        transition-duration: 2.2s;
       }
       #tower-boss {
         left: 36px;
@@ -981,6 +989,7 @@
           animation: none;
         }
         #cab,
+        #tower-mover,
         #tower-boss {
           transition: none;
         }
@@ -1012,7 +1021,7 @@
           <div id="roof" aria-hidden="true"></div>
           <div id="shaft">
             <ol id="floors"></ol>
-            <i id="cab" hidden></i><canvas id="tower-boss" width="24" height="34" data-t-title="tower.bossHere" hidden></canvas>
+            <i id="cab" hidden></i><canvas id="tower-mover" width="24" height="34" aria-hidden="true" hidden></canvas><canvas id="tower-boss" width="24" height="34" data-t-title="tower.bossHere" hidden></canvas>
           </div>
           <details id="lodge" hidden>
             <summary id="lodge-sum"></summary>

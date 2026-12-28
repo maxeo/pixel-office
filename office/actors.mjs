@@ -45,6 +45,8 @@ export class Actor {
       speed: SPEED,
       leaving: false,
       gone: false,
+      /** Sta raccogliendo le sue cose: fra poco va via. */
+      packing: false,
     })
   }
 
@@ -90,15 +92,16 @@ export class Actor {
     this.alert = 0.6
     this.alertDir = x > this.x + 4 ? 'right' : x < this.x - 4 ? 'left' : 'down'
   }
-  leave() {
+  leave(hold = null) {
     this.skip()
+    this.hold = hold
     this.leaving = true
     this.spot = DOOR
     this.go(DOOR)
   }
   /**
-   * Una scaletta di passi { go } o { pose, ms, dir, face }; `run` si esegue quando il passo comincia, `hold` mette un foglio in
-   * mano.
+   * Una scaletta di passi { go } o { pose, ms, dir, face }; `run` si esegue quando il passo comincia, `hold` mette in mano un
+   * foglio, o lo scatolone ('box').
    */
   act(steps) {
     this.script.push(...steps)
@@ -167,7 +170,7 @@ export class Actor {
 
   /** Posa e fotogramma da disegnare. */
   look(work, still, operation) {
-    if (this.walking) return { pose: this.hold ? 'sheet' : 'walk', dir: this.dir, frame: Math.floor(this.walked / 5) % 4 }
+    if (this.walking) return { pose: this.hold === 'box' ? 'box' : this.hold ? 'sheet' : 'walk', dir: this.dir, frame: Math.floor(this.walked / 5) % 4 }
     let pose = this.step?.pose ?? (this.settled ? (work === 'work' && DOING[operation]) || REST[work] : 'stand')
     if (pose === 'raise') return { pose: 'wave', dir: 'down', frame: still ? 0 : Math.floor(this.clock * 1.6) % 2 }
     if (pose === 'type' && this.dir !== 'down') pose = 'stand'

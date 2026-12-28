@@ -24,7 +24,7 @@ import {
 } from './office/plan.mjs'
 import { findPath } from './office/path.mjs'
 import { floorView, latestFloor, openProblems, peopleOf, placeBodies } from './office/scene.mjs'
-import { compareStates, operationsBetween, talkNews } from './office/events.mjs'
+import { compareStates, movesBetween, operationsBetween, talkNews } from './office/events.mjs'
 import { BossScenes, variantOf } from './office/boss.mjs'
 import { Actor } from './office/actors.mjs'
 import { chipOf, contrast, paint } from './office/sprites.mjs'
@@ -1156,6 +1156,62 @@ test('la scheda di chi aspetta dice che cosa e da quanto, in tutte e due le ling
   } finally {
     setLanguage('it')
   }
+})
+
+test('un trasloco si recita una volta sola, e solo se succede con la pagina aperta', () => {
+  const tower = t => demoState(t, NOW).tower,
+    moves = (a, b) => [...movesBetween(a, b)].map(([id, m]) => [id, m.from.id, m.to.id, m.alone])
+  const found = []
+  for (let t = 131; t < 160; t++) found.push(...moves(tower(t), tower(t + 1)).map(m => [t + 1, ...m]))
+  assert.deepEqual(found, [
+    [146, 'sicurezza', 'demo-casa', 'demo-nuovo', true],
+    [146, 'chiavi', 'demo-casa', 'demo-nuovo', false],
+  ])
+  // pagina aperta o server riavviato dopo: non c'è un prima, e chi si è trasferito sta già al suo posto
+  assert.deepEqual([moves(null, tower(150)), moves(tower(150), tower(150))], [[], []])
+  // chi nasce o se ne va non trasloca
+  assert.deepEqual(moves(tower(119), tower(121)), [])
+})
+
+test('chi si è trasferito: la scheda dice da dove, chi lo aspetta lo chiama per nome, la sua cartella non lo fa ricomparire', () => {
+  const raw = demoState(148, NOW),
+    see = floor => {
+      const state = floorView(raw, floor),
+        people = peopleOf(state)
+      return { state, people, bodies: placeBodies(state, people), problems: new Map() }
+    }
+  const before = floorView(demoState(140, NOW), 'demo-casa')
+  assert.ok(peopleOf(before).some(p => p.id === 'sicurezza'))
+  const old = see('demo-casa')
+  assert.ok(!old.people.some(p => p.id === 'sicurezza' || p.copies.includes('sec-rest')))
+  // se in quella cartella gira una build, qualcuno alla scrivania ci deve essere
+  const busy = structuredClone(raw)
+  busy.computers[1].builds[0].copy = 'sec-rest'
+  assert.ok(peopleOf(floorView(busy, 'demo-casa')).some(p => p.copies.includes('sec-rest')))
+  const waiting = floorView(raw, 'demo-casa').team.find(p => p.id === 'regia')
+  assert.deepEqual(waiting.waiting.agents, ['sicurezza'])
+  try {
+    for (const [language, waits, from, role] of [
+      ['it', 'Aspetta l’agente Sicurezza', 'Arriva dal piano «Album di casa»', 'Agente principale'],
+      ['en', 'Waiting for agent', 'Comes from the floor', 'Main agent'],
+    ]) {
+      setLanguage(language)
+      assert.ok(cardOf('person:regia', old, raw.now).includes(waits))
+      const card = cardOf('person:sicurezza', see('demo-nuovo'), raw.now)
+      assert.ok(card.includes(from) && card.includes(role), card)
+    }
+  } finally {
+    setLanguage('it')
+  }
+})
+
+test('chi trasloca cammina con lo scatolone fino all’ascensore, poi non c’è più', () => {
+  const a = new Actor('x', spotOf({ area: 'big', index: 1 }))
+  a.leave('box')
+  a.update(0.1)
+  assert.equal(a.look('work').pose, 'box')
+  for (let i = 0; i < 600 && !a.gone; i++) a.update(0.1)
+  assert.ok(a.gone && Math.hypot(a.x - DOOR.x, a.y - DOOR.y) < 2)
 })
 
 test('un abbonamento con dati vecchi si vede spento e senza passo; un periodo azzerato resta un trattino', () => {

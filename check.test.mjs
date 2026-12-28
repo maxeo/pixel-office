@@ -11,6 +11,7 @@ test('impostazioni: si scarta solo la voce sbagliata, e si dice quale', () => {
     main: null,
     limits: { folder: 5, accounts: ['codex'] },
     floors: { a: 'Uno', b: 2 },
+    moved: { x: 'casa', y: 3 },
     computers: [{ id: 'here', slots: 'a', name: 'PC' }, 7],
     programs: [],
     nuova: { x: 1 },
@@ -18,10 +19,11 @@ test('impostazioni: si scarta solo la voce sbagliata, e si dice quale', () => {
   assert.deepEqual(good, {
     limits: { accounts: ['codex'] },
     floors: { a: 'Uno' },
+    moved: { x: 'casa' },
     computers: [{ id: 'here', name: 'PC' }],
     nuova: { x: 1 },
   })
-  assert.deepEqual(wrong, ['port', 'person', 'limits.folder', 'floors.b', 'computers[0].slots', 'computers[1]', 'programs'])
+  assert.deepEqual(wrong, ['port', 'person', 'limits.folder', 'floors.b', 'moved.y', 'computers[0].slots', 'computers[1]', 'programs'])
   assert.deepEqual([8790, '8790', 0, 99999, 1.5, 'abc', -1].map(isPort), [true, true, false, false, false, false, false])
   const team = checkWorkers({ a: { who: 5, what: 'x' }, b: 'no', c: { who: 'Uno', folders: ['d'] }, e: null })
   assert.deepEqual([team.good, team.wrong], [{ a: { what: 'x' }, c: { who: 'Uno', folders: ['d'] } }, ['a.who', 'b']])

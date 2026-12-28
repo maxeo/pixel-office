@@ -184,6 +184,8 @@ export const EN = {
     stuck: ago => `stuck for ${ago}`,
     workersBroken: 'workers.json is not valid, using the previous names',
     wrong: (file, names) => `${file}: entries not valid and not used: ${names}`,
+    strays: names =>
+      `settings.json, entry "moved": agent or conversation not found, so it is not used: ${names}`,
     settingsBroken: 'settings.json is not valid and is being ignored: check commas, quotes and slashes (/ is fine in paths)',
   },
   card: {
@@ -264,6 +266,7 @@ export const EN = {
       queued: x => `Queued for ${x}`,
     },
     awaiting: (ago, who) => (who ? `answering ${who}, who wrote ${ago} ago` : `answering a message from ${ago} ago`),
+    cameFrom: name => `Comes from the floor "${name}"`,
     lastActivity: ago => `Last activity ${ago} ago`,
     linkedPulls: 'Linked PRs',
     conversation: title => `Conversation: ${title}`,
@@ -428,6 +431,8 @@ export const EN = {
   bubbles: {
     news: 'Automation',
     started: 'An automation has started',
+    movesTo: name => `I am moving to the floor "${name}"`,
+    movedFrom: name => `I come from the floor "${name}"`,
     bossOnPhone: 'Boss, on the phone',
     answering: who => (who ? `Answering ${who}` : 'Writing the answer'),
     phoning: 'Talking to an agent',
@@ -487,6 +492,8 @@ export const EN = {
     full: ['So much traffic!', 'The board is filling up.', 'Next, please!'],
     ask: ['How’s it going?', 'Where are we?', 'Any news?', 'All good?'],
     bye: ['Bye everyone!', 'Keep it up!', 'See you!'],
+    packing: ['Got everything?', 'Last box!', 'The mug comes with me.'],
+    arrived: ['A change of air!', 'Where do I put this?', 'What a view!'],
     delivery: ['Here you go!', 'Special delivery!', 'Fresh today!'],
     hello: ['Here I am!', 'Hi everyone!', 'First day!'],
     asks: ['Quick question!', 'I have a doubt…', 'I need a yes or a no.'],
@@ -514,6 +521,7 @@ export const EN = {
       dispositivi: ['Devices', 'Devices'],
       esportazione: ['Export', 'Export'],
       sicurezza: ['Security agent', 'Security'],
+      chiavi: ['Access keys', 'Keys'],
       disegno: ['Drawing', 'Drawing'],
       misure: ['Measures', 'Measures'],
       grafica: ['Graphics', 'Graphics'],

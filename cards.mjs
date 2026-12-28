@@ -120,6 +120,7 @@ export function headline(state, now, trouble) {
   if (state.workersBroken) late.push(T.cards.workersBroken)
   if (state.settingsBroken) late.push(T.cards.settingsBroken)
   if (state.settingsWrong?.length) late.push(T.cards.wrong('settings.json', state.settingsWrong.join(', ')))
+  if (state.tower?.strays?.length) late.push(T.cards.strays(state.tower.strays.join(', ')))
   if (state.workersWrong?.length) late.push(T.cards.wrong('workers.json', state.workersWrong.join(', ')))
   return {
     counts:

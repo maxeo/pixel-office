@@ -240,7 +240,7 @@ export function paint(look, { pose, dir, frame, small, talk }) {
 
   const legs = small ? 3 : 5,
     trunk = small ? 5 : 7
-  const walking = pose === 'walk' || pose === 'sheet' ? frame % 4 : 0
+  const walking = ['walk', 'sheet', 'box'].includes(pose) ? frame % 4 : 0
   const bob = walking % 2 ? 1 : pose === 'cheer' && frame % 2 ? 2 : 0
   const ground = FOOT.y - (pose === 'cheer' && frame % 2 ? 2 : 0)
   // gambe
@@ -285,7 +285,7 @@ export function paint(look, { pose, dir, frame, small, talk }) {
     hand(ax, from + len)
   }
   if (side) {
-    if (pose === 'sheet') {
+    if (pose === 'sheet' || pose === 'box') {
       rect(11, top + 2, 4, 2, shade)
       hand(15, top + 2)
     } else if (pose === 'wave' || pose === 'talk') {
@@ -339,7 +339,7 @@ export function paint(look, { pose, dir, frame, small, talk }) {
     arm(5, top + 1, trunk - 3)
     rect(17, top + 1, 2, 3, shade)
     if (!back) hand(15, top + (frame % 2 ? 0 : 3))
-  } else if (pose === 'sheet' || pose === 'board' || pose === 'notes') {
+  } else if (['sheet', 'board', 'notes', 'box'].includes(pose)) {
     rect(5, top + 2, 2, 3, shade)
     rect(17, top + 2, 2, 3, shade)
   } else {
@@ -458,6 +458,28 @@ export function paint(look, { pose, dir, frame, small, talk }) {
       rect(10, top + 5, 3, 1, '#8aa39e')
       hand(7, top + 4)
       hand(16, top + 4)
+    }
+  }
+  // lo scatolone di chi trasloca: di spalle se ne vedono solo gli angoli
+  if (pose === 'box') {
+    const bx = side ? 13 : back ? 5 : 7,
+      bw = side ? 8 : back ? 14 : 10,
+      by = top + (back ? 1 : 0)
+    if (back)
+      for (const cx of [bx - 1, bx + bw - 1]) {
+        rect(cx, by, 2, 6, '#a87843')
+        put(cx, by, '#d9ab6c')
+      }
+    else {
+      rect(bx, by, bw, 7, '#c08d52')
+      rect(bx, by, bw, 1, '#e0b77c')
+      rect(bx, by + 6, bw, 1, '#8d6236')
+      rect(bx + (bw >> 1) - 1, by, 2, 4, '#efe0bd')
+      if (side) hand(bx, by + 5)
+      else {
+        hand(bx - 1, by + 4)
+        hand(bx + bw - 1, by + 4)
+      }
     }
   }
   if (pose === 'phone' && side) {

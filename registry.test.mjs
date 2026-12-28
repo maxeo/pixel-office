@@ -323,6 +323,83 @@ test('chi ha chiuso il turno ma aspetta un comando o un agente è in attesa, fin
   assert.deepEqual([who('capo').status, who('ufficio').status], ['done', 'done'])
 })
 
+test('chi si trasferisce cambia piano coi suoi agenti, e chi gli ha dato il compito lo aspetta ancora', { skip: NO_PYTHON }, async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-')),
+    file = path.join(folder, 'trasloco.sqlite').replaceAll('\\', '/')
+  fakeDatabase(file, ({ thread, run, agent }) => {
+    thread('capo', 'Lavoro: vecchia casa', 900)
+    run('capo', 1, 'completed', 700, 600)
+    thread('nuova', 'Lavoro: casa nuova', 850)
+    thread('t:ufficio', 'Ufficio', 800, { parent: 'capo', root: 'capo' })
+    run('t:ufficio', 1, 'running', 500)
+    agent('u1', 'capo', 't:ufficio', 'running', 510)
+    thread('t:aiuto', 'Aiuto', 700, { parent: 't:ufficio', root: 'capo' })
+    run('t:aiuto', 1, 'running', 400)
+    agent('u2', 't:ufficio', 't:aiuto', 'running', 410)
+    // la sua conversazione è chiusa: senza trasloco non si vede
+    thread('finita', 'Finita', 950, { settled: 100 })
+    thread('t:rimasto', 'Rimasto', 650, { parent: 'finita', root: 'finita' })
+    run('t:rimasto', 1, 'running', 300)
+    agent('u3', 'finita', 't:rimasto', 'running', 310)
+  })
+  const registry = new Registry(PYTHON, path.join(HERE, 'registry.py'), file)
+  t.after(async () => {
+    const gone = new Promise(r => registry.child?.once('exit', r) ?? r())
+    registry.stop()
+    await gone
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+  })
+  let raw
+  const look = async (moved, more = {}) => {
+    raw = await registry.read(moved)
+    assert.ok(raw.threads, JSON.stringify(raw))
+    assert.ok(!JSON.stringify(raw).includes(SECRET))
+    return buildFloors(raw, { settings: { ...more, moved }, now: NOW })
+  }
+  const where = tower =>
+    tower.floors
+      .filter(f => ['capo', 'nuova'].includes(f.id))
+      .map(f => f.people.map(p => [p.id, p.role, p.parent, p.status]))
+  const still = [
+    [['capo', 'lead', null, 'waits'], ['ufficio', 'main', 'capo', 'works'], ['aiuto', 'helper', 'ufficio', 'works']],
+    [['nuova', 'lead', null, 'done']],
+  ]
+  assert.deepEqual(where(await look({})), still)
+  let tower = await look({ 't:ufficio': 'nuova', 't:rimasto': 'nuova' }, { floors: { capo: 'Casa di prima' } })
+  assert.deepEqual(where(tower), [
+    [['capo', 'lead', null, 'waits']],
+    [
+      ['nuova', 'lead', null, 'done'],
+      ['ufficio', 'main', 'nuova', 'works'],
+      ['aiuto', 'helper', 'ufficio', 'works'],
+      ['rimasto', 'main', 'nuova', 'works'],
+    ],
+  ])
+  const people = tower.floors.flatMap(f => f.people),
+    who = id => people.find(p => p.id === id)
+  assert.deepEqual(who('capo').waiting, { since: NOW - 510000, jobs: [], agents: ['ufficio'] })
+  assert.deepEqual(who('ufficio').from, { id: 'capo', name: 'Casa di prima' })
+  assert.deepEqual(who('rimasto').from, { id: 'finita', name: 'Finita' })
+  assert.ok(!('from' in who('aiuto')) && !tower.strays.length)
+  // dal piano delle build ci si porta il nome, non le cartelle: quelle non devono far ricomparire nessuno
+  const team = [{ role: 'main', name: 'Agente 7', short: 'Sette', what: '', copies: ['cartella-7'] }]
+  tower = buildFloors(raw, { settings: { main: 'capo', threads: { ufficio: 'Agente 7' }, moved: { 't:ufficio': 'nuova' } }, team, now: NOW })
+  assert.deepEqual(tower.floors.find(f => f.id === 'capo').away, ['cartella-7'])
+  assert.deepEqual(
+    tower.floors.flatMap(f => f.people).filter(p => p.id === 'ufficio').map(p => [p.short, p.copies]),
+    [['Sette', []]],
+  )
+  // voci che non portano da nessuna parte, anche se si rincorrono: ognuno resta dov'è, e si dice quali
+  tower = await look({ 't:sparito%': 'nuova', 't:ufficio': 't:aiuto', 't:aiuto': 't:ufficio', nuova: 'capo', 't:rimasto': 'mai-vista' })
+  assert.deepEqual(where(tower), still)
+  assert.deepEqual(tower.strays, ['sparito%', 'ufficio', 'aiuto', 'nuova', 'rimasto'])
+  // già a casa sua: non è un trasloco. Voce appena scritta e non ancora cercata: si aspetta senza lamentarsi
+  tower = await look({ 't:ufficio': 'capo' })
+  assert.deepEqual([where(tower), tower.strays], [still, []])
+  tower = buildFloors({ ...raw, places: {} }, { settings: { moved: { 't:ufficio': 'nuova' } }, now: NOW })
+  assert.deepEqual([where(tower), tower.strays], [still, []])
+})
+
 test('registro con uno schema diverso o assente: un errore, non un blocco', { skip: NO_PYTHON }, async t => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-')),
     file = path.join(folder, 'altro.sqlite').replaceAll('\\', '/')

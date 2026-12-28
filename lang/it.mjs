@@ -188,6 +188,8 @@ export const IT = {
     stuck: ago => `fermo da ${ago}`,
     workersBroken: 'workers.json non è valido, uso i nomi di prima',
     wrong: (file, names) => `${file}: voci non valide, che non uso: ${names}`,
+    strays: names =>
+      `settings.json, voce «moved»: non trovo l’agente o la conversazione, e non la uso: ${names}`,
     settingsBroken:
       'settings.json non è valido e non lo uso: controlla virgole, virgolette e barre (nei percorsi vanno bene le /)',
   },
@@ -269,6 +271,7 @@ export const IT = {
       queued: x => `In coda da ${x}`,
     },
     awaiting: (ago, who) => (who ? `risponde a ${who}, che ha scritto ${ago} fa` : `risponde a un messaggio di ${ago} fa`),
+    cameFrom: name => `Arriva dal piano «${name}»`,
     lastActivity: ago => `Ultima attività ${ago} fa`,
     linkedPulls: 'PR collegate',
     conversation: title => `Conversazione: ${title}`,
@@ -441,6 +444,8 @@ export const IT = {
   bubbles: {
     news: 'Automazione',
     started: 'È partita un’automazione',
+    movesTo: name => `Mi trasferisco al piano «${name}»`,
+    movedFrom: name => `Arrivo dal piano «${name}»`,
     bossOnPhone: 'Capo, al telefono',
     answering: who => (who ? `Rispondo a ${who}` : 'Scrivo la risposta'),
     phoning: 'Parlo con un agente',
@@ -499,6 +504,8 @@ export const IT = {
     full: ['Che traffico!', 'La lavagna si riempie.', 'Avanti il prossimo!'],
     ask: ['Come va qui?', 'A che punto siamo?', 'Novità?', 'Tutto bene?'],
     bye: ['Ciao a tutti!', 'Buon lavoro!', 'Alla prossima!'],
+    packing: ['Preso tutto?', 'Ultimo scatolone!', 'Mi porto anche la tazza.'],
+    arrived: ['Si cambia aria!', 'Dove lo appoggio?', 'Che bella vista!'],
     delivery: ['Ecco fatto!', 'Consegna speciale!', 'Fresco di giornata!'],
     hello: ['Eccomi!', 'Ciao a tutti!', 'Primo giorno!'],
     asks: ['Una domanda!', 'Avrei un dubbio…', 'Mi serve un sì o un no.'],
@@ -526,6 +533,7 @@ export const IT = {
       dispositivi: ['Dispositivi', 'Dispositivi'],
       esportazione: ['Esportazione', 'Esportazione'],
       sicurezza: ['Agente sicurezza', 'Sicurezza'],
+      chiavi: ['Chiavi di accesso', 'Chiavi'],
       disegno: ['Disegno', 'Disegno'],
       misure: ['Misure', 'Misure'],
       grafica: ['Grafica', 'Grafica'],

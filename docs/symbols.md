@@ -18,6 +18,7 @@ On the left is the tower, with one floor per conversation; on the right the room
 | Red "!" | an error still open |
 | Percentage above the head | progress of the build; "…" if not known |
 | Flying sheet of paper | a message between two agents |
+| Cardboard box in the hands | is moving to another floor, with the agents it called; the card says where it comes from |
 
 The icon next to the head says what the agent is doing:
 
@@ -95,5 +96,6 @@ One floor for every open conversation, grouped by project. A click takes you to 
 | Moon | snoozed conversation |
 | Small clock next to the name | has automations on; red if one went badly |
 | Person with a crown | the last floor you wrote to |
+| Person with a box in the lift shaft | an agent is moving from one floor to another |
 | Yellow "?", red "!" | someone is waiting for you; someone is stopped by an error |
 | Front desk | automations without an open conversation |

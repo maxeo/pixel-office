@@ -11,10 +11,15 @@ const STALE = 12 * 60 * MIN
 const time = t => (t ? Date.parse(t) || null : null)
 const capital = t => t && t[0].toUpperCase() + t.slice(1)
 /** I codici dei sotto agenti sono lunghissimi: ne basta la coda, che è unica. */
-export const shortId = id =>
-  decodeURIComponent(id ?? '')
-    .split(':')
-    .pop()
+export const shortId = id => {
+  let whole = id ?? ''
+  try {
+    whole = decodeURIComponent(whole)
+  } catch {
+    /* un codice scritto a mano può avere un «%» di troppo */
+  }
+  return whole.split(':').pop()
+}
 /** «Progetto 1.2: editor di foto» → «Editor di foto». */
 export const shortTitle = title => capital((/^.{2,24}?:\s+(.+)$/.exec(title ?? '')?.[1] ?? title ?? '').trim())
 
@@ -141,18 +146,63 @@ function eventsOf(t, agents) {
 const awaitingOf = t => (t.authored && (t.answered ? !t.answered.completed && t.live : t.live) ? time(t.authored.created) : null)
 
 /**
+ * Chi si è trasferito in un'altra conversazione, dalle impostazioni (`moved`: agente → conversazione): cambia piano, e con lui
+ * gli agenti che ha chiamato. In `caller` resta chi gli ha dato il compito, che continua ad aspettarlo da dov'è.
+ * Si va solo da un agente a una conversazione: due voci non possono rincorrersi. Quelle che non portano da nessuna parte
+ * finiscono in `strays`; una appena scritta, che il registro non ha ancora cercato, aspetta il giro dopo.
+ */
+export function relocate(raw, moved = {}) {
+  const places = raw.places ?? {},
+    all = new Map(raw.threads.map(t => [t.id, t])),
+    goes = new Map(),
+    strays = []
+  for (const [id, to] of Object.entries(moved)) {
+    const who = places[id],
+      where = places[to]
+    if (who === undefined || where === undefined) continue
+    if (who?.relation !== 'subagent' || !where || where.relation === 'subagent') strays.push(shortId(id))
+    else if (who.root !== to) goes.set(id, to)
+  }
+  const moverOf = t => {
+    const seen = new Set()
+    for (; t && !seen.has(t.id); t = all.get(t.parent)) {
+      if (goes.has(t.id)) return t
+      seen.add(t.id)
+    }
+    return null
+  }
+  const threads = raw.threads.map(t => {
+    const mover = goes.size && moverOf(t)
+    if (!mover) return t
+    const root = goes.get(mover.id),
+      own = t === mover
+    return {
+      ...t,
+      root,
+      parent: own ? root : t.parent,
+      caller: t.parent,
+      home: t.root,
+      from: own ? { id: t.root, title: places[t.root]?.title ?? '' } : null,
+    }
+  })
+  return { ...raw, threads, strays }
+}
+
+/**
  * I piani, dal più vecchio al più nuovo: uno per ogni conversazione aperta, come nell'elenco di T3 Code; di quelle chiuse solo
  * il numero. `settings`: `floors` (nomi belli), `main` (il piano con build ed emulatori),
  * `threads` (pezzo del codice di un thread → nome dell'agente o cartella dell'aiutante) serve solo dove l'abbinamento da soli
- * non riesce.
+ * non riesce; `moved` dice chi si è trasferito (`relocate`).
  * `team` viene da workers.json, `branches` (ramo → cartella) da git e `pulls` da GitHub.
  */
-export function buildFloors(raw, { settings = {}, team = [], branches = new Map(), pulls = [], accounts = {}, now }) {
-  const all = new Map(raw.threads.map(t => [t.id, t])),
-    kids = Map.groupBy(
-      raw.threads.filter(t => t.relation === 'subagent'),
-      t => t.parent,
-    )
+export function buildFloors(rows, { settings = {}, team = [], branches = new Map(), pulls = [], accounts = {}, now }) {
+  const raw = relocate(rows, settings.moved),
+    all = new Map(raw.threads.map(t => [t.id, t])),
+    called = raw.threads.filter(t => t.relation === 'subagent'),
+    // chi sta sotto chi, sul piano; e chi ha dato il compito a chi, che dopo un trasloco può essere su un altro
+    under = Map.groupBy(called, t => t.parent),
+    kids = Map.groupBy(called, t => t.caller ?? t.parent),
+    floorName = (id, title) => settings.floors?.[id] ?? shortTitle(title)
   const agents = new Map(raw.threads.filter(t => t.agent).map(t => [t.agent.id, shortId(t.id)]))
   const status = new Map(),
     owingOf = t => (kids.get(t.id) ?? []).filter(k => OPEN.includes(k.agent?.status) && BUSY.includes(statusFor(k))),
@@ -186,12 +236,12 @@ export function buildFloors(raw, { settings = {}, team = [], branches = new Map(
   const known = matchThreads(raw, { settings, team, branches, pulls })
   const taken = new Set()
   const person = (t, parent, depth, main) => {
-    const k = main && depth ? known.get(t.id) : null,
+    const k = depth && (main || t.home === settings.main) ? known.get(t.id) : null,
       s = statusFor(t),
       live = s === 'works',
       waiting = s === 'waits' && !t.live ? waitingOf(t, owingOf(t)) : null
     // due thread dello stesso agente: le cartelle restano al primo
-    const copies = (k?.copies ?? []).filter(c => !taken.has(c) && taken.add(c)),
+    const copies = ((main && k?.copies) || []).filter(c => !taken.has(c) && taken.add(c)),
       leader = team.find(p => p.role === 'lead')
     const name = !depth
       ? main && leader
@@ -208,6 +258,7 @@ export function buildFloors(raw, { settings = {}, team = [], branches = new Map(
       title: t.title,
       role: !depth ? 'lead' : depth === 1 ? 'main' : 'helper',
       parent,
+      ...(t.from && { from: { id: t.from.id, name: floorName(t.from.id, t.from.title) } }),
       copies,
       status: s,
       operation: live ? operationOf(t.item) : null,
@@ -229,7 +280,7 @@ export function buildFloors(raw, { settings = {}, team = [], branches = new Map(
         events = eventsOf(root, agents),
         due = [...(root.due ?? [])].map(m => errandOf(m, shortId(root.id)))
       const visit = (t, depth) => {
-        for (const k of (kids.get(t.id) ?? []).sort((a, b) => (a.created < b.created ? -1 : 1))) {
+        for (const k of (under.get(t.id) ?? []).sort((a, b) => (a.created < b.created ? -1 : 1))) {
           const s = statusFor(k),
             recent = now - (time(k.run?.completed) ?? time(k.created)) < FAREWELL
           const stays = (s !== 'done' && (s !== 'error' || recent)) || recent || awaitingOf(k)
@@ -244,11 +295,13 @@ export function buildFloors(raw, { settings = {}, team = [], branches = new Map(
       for (const p of people) if (p.parent && !here.has(p.parent)) p.parent = people[0].id
       return {
         id: root.id,
-        name: settings.floors?.[root.id] ?? shortTitle(root.title),
+        name: floorName(root.id, root.title),
         title: root.title,
         ...projectOf(raw, root.project),
         pullCount: root.pullCount,
         main,
+        // le cartelle di chi si è trasferito: qui non fanno più comparire nessuno, se non ci gira una build
+        away: main ? raw.threads.filter(t => t.home === root.id).flatMap(t => known.get(t.id)?.copies ?? []) : [],
         created: time(root.created),
         at: Math.max(...people.map(p => p.last)),
         snoozed: (time(root.snoozed) ?? 0) > now,
@@ -276,6 +329,7 @@ export function buildFloors(raw, { settings = {}, team = [], branches = new Map(
     lodge: tasks.filter(t => !at(t)).map(t => ({ ...taskOf(raw, t), closed: !!t.thread })),
     closed: raw.closed,
     boss: boss?.at ? boss.id : null,
+    strays: raw.strays,
     ms: raw.ms,
   }
 }
@@ -301,7 +355,7 @@ export function matchThreads(raw, { settings = {}, team = [], branches = new Map
   // il nome del progetto sta in quasi tutti i titoli: non distingue nessuno
   const project = words(settings.floors?.[settings.main]),
     wordsOf = text => new Set([...words(text)].filter(w => !project.has(w)))
-  const mine = raw.threads.filter(t => t.relation === 'subagent' && t.root === settings.main)
+  const mine = raw.threads.filter(t => t.relation === 'subagent' && (t.home ?? t.root) === settings.main)
   const give = (t, p) => {
     out.set(t.id, p)
     used.add(p)
@@ -439,8 +493,8 @@ export class Registry {
     this.answer = null
     a?.(out)
   }
-  /** Una lettura; se quella prima non è ancora tornata si salta il giro. */
-  read() {
+  /** Una lettura; se quella prima non è ancora tornata si salta il giro. `moved` sono i trasferiti delle impostazioni. */
+  read(moved = {}) {
     if (this.answer) return Promise.resolve({ error: 'busy' })
     if (!this.child) this.start()
     const { child } = this
@@ -450,7 +504,7 @@ export class Registry {
         clearTimeout(timer)
         resolve(out)
       }
-      child.stdin.write('\n')
+      child.stdin.write(`${JSON.stringify(moved)}\n`)
     })
   }
   stop() {

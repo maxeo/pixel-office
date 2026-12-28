@@ -51,12 +51,25 @@ All optional. Copy `settings.example.json` to `settings.json` and keep only what
 | `floors` | Nicer names for the floors: conversation id → name. |
 | `main` | The id of the main conversation: the floor with the builds, the emulators and the other computers. |
 | `threads` | Only if an agent is not recognised: piece of the conversation id → its folder or name. |
+| `moved` | Who has moved: agent id → id of the conversation it works for now. |
 | `python` | The Python program, if it is not `python`. |
 | `port` | The port of the page. Usually 8790. |
 
 `language`, `port` and the entries below are read at start; the others straight away. An entry of the wrong type is not used, and the page says which one.
 
 The id of a conversation, for `floors` and `main`, is in the address of the page: click its floor and copy what comes after `floor=`. If there is a `%3A`, write `:` in its place.
+
+**Moving an agent.** In T3 Code an agent belongs forever to the conversation that called it. If it now works for another one, write it in `moved` and the page moves it to that floor, along with the agents it called:
+
+```json
+{
+  "moved": {
+    "thread:delegated-task:command%3Aexample%3Adelegate-task%3Agraphics-1": "thread-of-the-new-site"
+  }
+}
+```
+
+`python registry.py "$HOME/.t3/userdata/statev2.sqlite" --agents` lists the full ids of the agents: copy them as they are, with their `%3A`. If the agent or the conversation is not there, the entry is not used and the page says so. Nothing changes in T3 Code: whoever gave it the task keeps waiting for it.
 
 ### Builds, folders and pull requests
 

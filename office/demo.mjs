@@ -67,6 +67,9 @@ const nextAt = (base, h, m) => {
 }
 const RING = 14,
   START = 30,
+  /** Quando la sicurezza riprende a lavorare, e quando cambia piano. */
+  BACK = 132,
+  MOVE = 146,
   /** Da qui il portatile è spento: questo PC no, la pagina gira qui. */
   LAPTOP_OFF = 86
 const task = (id, schedule, more) => ({
@@ -148,6 +151,7 @@ function demoTower(t, base) {
     'waits',
     { since: base + at * 1000, waiting: { since: base + at * 1000, jobs, agents } },
   ]
+  // la sicurezza riprende a lavorare con un aiutante, poi si trasferiscono insieme al piano appena nato
   const calledBy = id => PEOPLE.filter(([x, , parent]) => parent === id && x !== 'sicurezza').map(([x]) => x)
   const working = i => ({ operation: DOING[(Math.floor(t / 8) + i) % DOING.length] })
   const state = (p, i) => {
@@ -159,14 +163,18 @@ function demoTower(t, base) {
           ? ['works', { operation: 'command', since: base + START * 1000 }]
           : on(48, 120)
             ? waits(calledBy('regia'), 48)
-            : ['agents']
+            : on(BACK)
+              ? waits(['sicurezza'], BACK)
+              : ['agents']
     if (p.id === 'copie' && on(64, 88)) return ['asks', { since: base + 64000 }]
     if (p.id === 'sicurezza')
       return on(88, 108)
         ? ['error', { since: base + 88000 }]
         : on(108, 122)
           ? ['works', working(i)]
-          : ['done', { since: base - 2 * MIN }]
+          : on(BACK)
+            ? ['works', { ...working(i), since: base + BACK * 1000 }]
+            : ['done', { since: base - 2 * MIN }]
     if (p.id === 'esportazione' && t >= 150) return ['done', { since: base + 150000 }]
     if (p.id === 'dispositivi' || (p.id === 'schermate' && t < 26)) return waits([], -90)
     return p.id === 'archivio' ? ['agents'] : ['works', working(i)]
@@ -175,6 +183,20 @@ function demoTower(t, base) {
     const p = { id, ...named(id), role, parent, copies }
     return person(p, ...state(p, i))
   })
+  if (on(BACK))
+    team.push(
+      person(
+        { id: 'chiavi', ...named('chiavi'), role: 'helper', parent: 'sicurezza' },
+        'works',
+        { ...working(4), since: base + BACK * 1000 },
+      ),
+    )
+  const travels = p => on(MOVE) && ['sicurezza', 'chiavi'].includes(p.id),
+    movers = team.filter(travels).map(p => ({
+      ...p,
+      copies: [],
+      ...(p.id === 'sicurezza' && { parent: 'capo-nuovo', from: { id: 'demo-casa', name: T.demo.floors.casa } }),
+    }))
   const open = [
     floor(
       'cuffie',
@@ -190,8 +212,9 @@ function demoTower(t, base) {
     floor('ricette', 'recipes', 7000, [
       lead('ricette', on(40, 150) ? 'asks' : 'done', { since: on(40, 150) ? base + 40000 : base - 90 * MIN }),
     ]),
-    floor('casa', 'example', 6000, team, {
+    floor('casa', 'example', 6000, team.filter(p => !travels(p)), {
       main: true,
+      away: on(MOVE) ? ['sec-rest'] : [],
       at: now - 1000,
       events: [...(on(RING) ? [errand] : []), ...talk].filter(e => now - e.at < 5 * MIN),
       due: on(RING, START) ? [errand] : [],
@@ -231,7 +254,7 @@ function demoTower(t, base) {
     }),
   ]
   const moving = floor('garage', '', 4000, [lead('garage', 'done')], { at: base - 30 * MIN })
-  if (on(120)) open.push(floor('nuovo', 'club', -2, [lead('nuovo', 'works', working(2))], { created: base + 120000, at: now }))
+  if (on(120)) open.push(floor('nuovo', 'club', -2, [lead('nuovo', 'works', working(2)), ...movers], { created: base + 120000, at: now }))
   // a metà giro una conversazione si chiude: il suo piano sparisce e il conto in basso sale
   if (!on(100)) open.push(moving)
   return {

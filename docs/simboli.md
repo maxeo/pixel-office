@@ -18,6 +18,7 @@ A sinistra c'è il palazzo, con un piano per conversazione; a destra la stanza d
 | «!» rosso | un errore ancora aperto |
 | Percentuale sopra la testa | avanzamento della build; «…» se non si sa |
 | Foglietto che vola | un messaggio fra due agenti |
+| Scatolone in mano | si trasferisce a un altro piano, con gli agenti che ha chiamato; la scheda dice da dove arriva |
 
 L'icona accanto alla testa dice che cosa sta facendo:
 
@@ -95,5 +96,6 @@ Un piano per ogni conversazione aperta, raccolti per progetto. Il clic porta a q
 | Luna | conversazione rimandata |
 | Orologino accanto al nome | ha automazioni accese; rosso se una è andata male |
 | Omino con la corona | l'ultimo piano a cui hai scritto |
+| Omino con lo scatolone nel vano dell'ascensore | un agente si sta trasferendo da un piano all'altro |
 | «?» giallo, «!» rosso | qualcuno ti aspetta; qualcuno è fermo per un errore |
 | Portineria | automazioni senza una conversazione aperta |

@@ -118,13 +118,16 @@ export function peopleOf(state) {
       copies: [copy],
     })
   }
+  // la cartella di chi si è trasferito conta solo se qualcosa ci gira adesso
+  const away = new Set(state.floor?.away),
+    addPast = copy => away.has(copy) || add(copy)
   for (const c of state.computers) {
     c.builds.forEach(b => add(b.copy))
     c.emulators.forEach(e => add(e.copy))
   }
   for (const q of [...state.queue, ...(state.ending ?? [])]) add(q.copy)
-  for (const x of state.recent) if (state.now - x.end < RECENT) add(x.copy)
-  for (const copy of Object.keys(state.activity ?? {})) if (state.now - (lastTouch(state, copy) ?? 0) < RECENT) add(copy)
+  for (const x of state.recent) if (state.now - x.end < RECENT) addPast(x.copy)
+  for (const copy of Object.keys(state.activity ?? {})) if (state.now - (lastTouch(state, copy) ?? 0) < RECENT) addPast(copy)
   return people
 }
 

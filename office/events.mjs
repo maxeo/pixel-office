@@ -32,6 +32,22 @@ export function operationsBetween(before, after) {
   return out
 }
 
+/**
+ * Chi ha cambiato piano fra due palazzi di fila: chi → { from, to }, e `alone` se non segue nessuno. Aprendo la pagina non c'è un
+ * prima: chi si è già trasferito si trova al suo posto, senza scene.
+ */
+export function movesBetween(before, after) {
+  const moves = new Map()
+  if (!before || !after) return moves
+  const was = new Map(before.floors.flatMap(f => f.people.map(p => [p.id, f])))
+  for (const to of after.floors)
+    for (const p of to.people) {
+      const from = was.get(p.id)
+      if (from && from.id !== to.id) moves.set(p.id, { person: p, from, to, alone: !moves.has(p.parent) })
+    }
+  return moves
+}
+
 export function compareStates(before, after) {
   if (!before?.computers || !after?.computers) return []
   const events = []

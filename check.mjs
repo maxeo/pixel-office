@@ -37,6 +37,7 @@ const SETTINGS = {
   limits: { folder: text, accounts: texts },
   floors: { '*': text },
   threads: { '*': text },
+  moved: { '*': text },
   programs: { '*': text },
   computers: [{ id: text, name: text, host: text, folder: text, slots: texts, usual: Number.isFinite }],
 }

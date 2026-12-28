@@ -38,7 +38,8 @@ const roleText = (p, people) => {
     above = people.find(x => x.id === p.parent)?.name
   return {
     lead: p.status ? R.lead : R.director,
-    main: above ? R.calledBy(above) : R.main,
+    // chi si è trasferito non l'ha chiamato chi guida questo piano
+    main: above && !p.from ? R.calledBy(above) : R.main,
     guest: R.guest,
     helper: R.helper(above),
   }[p.role]
@@ -62,7 +63,7 @@ export const workText = (state, p, work, people = []) =>
       : work === 'work' && p.operation
         ? T.card.operations[p.operation]
         : work === 'waits' && p.waiting
-          ? waitText(p.waiting, people)
+          ? waitText(p.waiting, [...people, ...(state.tower?.floors.flatMap(f => f.people) ?? [])])
           : p.status === 'done' && work === 'idle'
             ? T.card.finished
             : workWord(work)
@@ -125,7 +126,7 @@ function registryHtml(p, now) {
     .filter(x => x.url)
     .map(pullLink)
     .join(' ')
-  return `<div class="item small">${p.since ? (T.card.since[p.status]?.(span(now - p.since), safe(person)) ?? '') : ''}${p.awaiting ? ` · ${T.card.awaiting(span(now - p.awaiting), safe(person))}` : ''}<br>${T.card.lastActivity(span(now - p.last))}<br>${badge(p)} ${safe([[p.provider, p.account].filter(Boolean).join(' '), p.model, p.effort && T.card.effort(p.effort)].filter(Boolean).join(' · '))}${pulls ? `<br>${T.card.linkedPulls}: ${pulls}` : ''}</div>${p.title && p.title !== p.name ? `<div class="item small">${T.card.conversation(safe(p.title))}</div>` : ''}`
+  return `${p.from ? `<div class="item small">${T.card.cameFrom(safe(p.from.name))}</div>` : ''}<div class="item small">${p.since ? (T.card.since[p.status]?.(span(now - p.since), safe(person)) ?? '') : ''}${p.awaiting ? ` · ${T.card.awaiting(span(now - p.awaiting), safe(person))}` : ''}<br>${T.card.lastActivity(span(now - p.last))}<br>${badge(p)} ${safe([[p.provider, p.account].filter(Boolean).join(' '), p.model, p.effort && T.card.effort(p.effort)].filter(Boolean).join(' · '))}${pulls ? `<br>${T.card.linkedPulls}: ${pulls}` : ''}</div>${p.title && p.title !== p.name ? `<div class="item small">${T.card.conversation(safe(p.title))}</div>` : ''}`
 }
 /** In breve, nella scheda di chi usa quell'abbonamento. */
 function leftHtml(state, p, now) {

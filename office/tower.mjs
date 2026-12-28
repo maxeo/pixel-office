@@ -6,7 +6,7 @@ import { alarmText, taskLine } from './overlay.mjs'
 import { alarmOf } from './schedule.mjs'
 import { onForget } from './canvas.mjs'
 import { C, frame, tintOf } from './furniture.mjs'
-import { BOSS_LOOK, sprite } from './sprites.mjs'
+import { BOSS_LOOK, looksOf, sprite } from './sprites.mjs'
 
 const written = {}
 const write = (id, html) => {
@@ -174,6 +174,31 @@ function follow() {
     shown = true
     at(latest.current)?.scrollIntoView({ block: 'nearest' })
   }
+}
+let riding = 0
+/** Chi si trasferisce passa nel vano dell'ascensore col suo scatolone, dal piano di prima a quello nuovo. Una volta sola. */
+export function rideTower({ person, from, to }) {
+  const row = id => [...$('floors').querySelectorAll('.floor')].find(b => b.dataset.floor === id),
+    end = row(to.id),
+    // il piano di prima può essersi appena chiuso: allora sale da terra
+    start = row(from.id)?.offsetTop ?? $('floors').offsetHeight - 40,
+    el = $('tower-mover')
+  if (!end || $('tower').hidden) return
+  const ctx = el.getContext('2d')
+  ctx.clearRect(0, 0, el.width, el.height)
+  ctx.drawImage(sprite(looksOf(to.people).get(person.id), { pose: 'box', dir: 'down', frame: 0 }), 0, 0)
+  el.style.transition = 'none'
+  el.style.transform = `translateY(${start}px)`
+  el.hidden = false
+  void el.offsetTop // la partenza va disegnata prima di accendere il movimento
+  el.style.transition = ''
+  setTimeout(() => {
+    el.style.transform = `translateY(${end.offsetTop}px)`
+  }, 700)
+  clearTimeout(riding)
+  riding = setTimeout(() => {
+    el.hidden = true
+  }, 4200)
 }
 let pointed = null
 function describe() {

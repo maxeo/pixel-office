@@ -409,7 +409,7 @@ export function createCollector({
       return
     }
     registry ??= new Registry(settings.python || 'python', path.join(HERE, 'registry.py'), settings.registry)
-    const out = await registry.read()
+    const out = await registry.read(settings.moved)
     if (out.threads) {
       rows = out
       rowsAt = Date.now()

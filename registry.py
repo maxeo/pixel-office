@@ -28,6 +28,9 @@ QUERIES = {
     # conversazioni, anche quelle chiuse da mesi
     'open': f"""SELECT {THREAD} FROM {P}threads WHERE thread_id IN (
           SELECT thread_id FROM {P}threads WHERE {MAIN} AND {field('settledOverride')} IS NOT 'settled')""",
+    # di chi è scritto fra i trasferiti nelle impostazioni, e di dove va: se c'è, che cos'è e di quale conversazione
+    'place': f"""SELECT thread_id id, title, {field('lineage.relationshipToParent')} relation,
+        {field('lineage.rootThreadId')} root FROM {P}threads WHERE thread_id = ? AND deleted_at IS NULL""",
     'closed': f"SELECT count(*) n FROM {P}threads WHERE {MAIN} AND {field('settledOverride')} IS 'settled'",
     'kids': f"""SELECT {THREAD} FROM {P}threads WHERE thread_id IN (
           SELECT thread_id FROM {P}threads
@@ -132,7 +135,8 @@ def connect(path):
     return db
 
 
-def read(path):
+def read(path, moved={}):
+    # `moved`: codice di un agente → conversazione dove si è trasferito, dalle impostazioni
     db = connect(path)
     try:
         started = time.perf_counter()
@@ -183,9 +187,24 @@ def read(path):
         roots, closed = rows('open'), kept('closed', SLOW, lambda: first('closed')['n'])
         threads = {t['id']: t for t in roots}
         tops = {t['root'] or t['id'] for t in roots}
-        for t in rows('kids', stamp(600)):
-            if t['root'] in tops:
+        kids = {t['id']: t for t in rows('kids', stamp(600))}
+
+        def travels(t):
+            # si è trasferito lui o chi l'ha chiamato: serve anche se la conversazione di prima è chiusa
+            seen = set()
+            while t and t['id'] not in seen:
+                if t['id'] in moved:
+                    return True
+                seen.add(t['id'])
+                t = kids.get(t['parent'])
+            return False
+
+        for t in kids.values():
+            if t['root'] in tops or travels(t):
                 threads.setdefault(t['id'], t)
+        places = {i: kept(('place', i), SLOW, lambda: first('place', i)) for i in {*moved, *moved.values()}}
+        for i in {p['root'] for p in places.values() if p and p['root']} - {*places}:
+            places[i] = kept(('place', i), SLOW, lambda: first('place', i))
         for t in threads.values():
             i = t['id']
             live, busy = first('live', i), memory.get(('busy', i))
@@ -203,7 +222,7 @@ def read(path):
                 },
             )
             t.update(slow)
-        for key in [k for k in memory if isinstance(k, tuple) and k[1] not in threads]:
+        for key in [k for k in memory if isinstance(k, tuple) and k[1] not in threads and k[1] not in places]:
             del memory[key]
         projects = {
             p['id']: {'title': p['title'], 'created': p['created']} for p in kept('projects', SLOW, lambda: rows('projects'))
@@ -211,10 +230,23 @@ def read(path):
         return {
             'threads': list(threads.values()),
             'closed': closed,
+            'places': places,
             'tasks': kept('tasks', QUIET, lambda: optional('tasks')),
             'projects': projects,
             'ms': round((time.perf_counter() - started) * 1000, 1),
         }
+    finally:
+        db.close()
+
+
+def agents(path):
+    # gli agenti delle conversazioni aperte, coi loro codici per intero: servono per scriverli nelle impostazioni
+    db = connect(path)
+    try:
+        return db.execute(f"""SELECT thread_id, title FROM {P}threads WHERE deleted_at IS NULL AND archived_at IS NULL
+            AND {field('lineage.relationshipToParent')} = 'subagent' AND {field('lineage.rootThreadId')} IN (
+              SELECT thread_id FROM {P}threads WHERE {MAIN} AND {field('settledOverride')} IS NOT 'settled')
+            ORDER BY updated_at DESC LIMIT 60""").fetchall()
     finally:
         db.close()
 
@@ -228,15 +260,20 @@ def explain(path):
 
 
 if __name__ == '__main__':
+    sys.stdin.reconfigure(encoding='utf-8')
     sys.stdout.reconfigure(encoding='utf-8')
     path = sys.argv[1]
     if '--explain' in sys.argv:
         print(json.dumps(explain(path), indent=1))
         sys.exit()
-    for _ in sys.stdin:
+    if '--agents' in sys.argv:
+        for code, title in agents(path):
+            print(f'{title}\n  {code}')
+        sys.exit()
+    for line in sys.stdin:
         try:
             wrong = check(path)
-            out = {'error': wrong} if wrong else read(path)
+            out = {'error': wrong} if wrong else read(path, json.loads(line) if line.strip() else {})
         except sqlite3.OperationalError as e:
             # occupato o troppo lento: si salta il giro; uno schema diverso invece va detto
             out = {'error': 'format' if 'no such' in str(e) else 'busy'}

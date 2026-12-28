@@ -3,7 +3,7 @@ import { headline, safe, show, why } from '../cards.mjs'
 import { NAME, T, fillPage, person, translate } from '../lang/index.mjs'
 import { Actor } from './actors.mjs'
 import { BossScenes } from './boss.mjs'
-import { compareStates, doneKey, operationsBetween, talkNews } from './events.mjs'
+import { compareStates, doneKey, movesBetween, operationsBetween, talkNews } from './events.mjs'
 import { createFeed } from './feed.mjs'
 import { DEMO_LENGTH, demoState } from './demo.mjs'
 import {
@@ -49,7 +49,7 @@ import { floorView, lastTouchOf, latestFloor, openProblems, peopleOf, phaseOf, p
 import { BOSS_LOOK, COURIER_LOOK, looksOf } from './sprites.mjs'
 import { drawRide } from './furniture.mjs'
 import { forget } from './canvas.mjs'
-import { animateTower, floorsOf, outside, renderTower, setupTower } from './tower.mjs'
+import { animateTower, floorsOf, outside, renderTower, rideTower, setupTower } from './tower.mjs'
 import { bodyBox, drawScene, signBoxes } from './view.mjs'
 
 const $ = id => document.getElementById(id)
@@ -93,7 +93,8 @@ const scene = () => ({ state, people, bodies, problems, phases })
 // ---- dallo stato agli omini
 
 let plan = null // la pianta in uso: coi computer delle build o senza
-function apply(next) {
+/** `moves` dice chi ha appena cambiato piano (`movesBetween`): chi parte e chi arriva ha il suo scatolone. */
+function apply(next, moves = new Map()) {
   // un piano può diventare quello delle build cambiando le impostazioni: la stanza riparte da capo
   const main = !next.floor || next.floor.main
   if (main !== plan) {
@@ -109,29 +110,38 @@ function apply(next) {
   state = next
   version++
   people = peopleOf(state)
+  const before = looks
   looks = looksOf(people).set('boss', BOSS_LOOK).set('courier', COURIER_LOOK)
+  // chi sta uscendo non è più fra le persone del piano: tiene il suo aspetto finché non è fuori
+  for (const { guest } of actors.values())
+    if (guest && !looks.has(guest.id) && before.has(guest.id)) looks.set(guest.id, before.get(guest.id))
   tables = tablesOf(people)
   problems = openProblems(state, people)
   bodies = placeBodies(state, people, bodies)
   const alive = new Set(bodies.map(b => b.id))
   for (const a of actors.values())
-    if (a.id !== 'boss' && a.id !== 'courier' && !alive.has(a.id) && !a.leaving) {
-      if (calm.matches) actors.delete(a.id)
+    if (a.id !== 'boss' && a.id !== 'courier' && !alive.has(a.id) && !a.leaving && !a.packing) {
+      const move = a.id === a.guest?.id && moves.get(a.id)
+      if (move && !first) packUp(a, move)
+      else if (calm.matches) actors.delete(a.id)
       else {
         if (a.guest?.status) sayAs(a, a.guest, { joke: joke('bye'), tone: 'chat' })
         a.leave()
       }
     }
+  let boxes = 0
   for (const b of bodies) {
     const spot = spotOf(b.place)
     let a = actors.get(b.id)
-    if (!a || a.leaving) actors.set(b.id, (a = new Actor(b.id, first || calm.matches ? spot : (a ?? DOOR))))
-    a.place(spot, first || calm.matches)
+    if (!a || a.leaving || a.packing) actors.set(b.id, (a = new Actor(b.id, first || calm.matches ? spot : (a ?? DOOR))))
     const p = people.find(p => p.id === b.person),
-      fresh = !a.guest && !first && !b.double && p.status
+      fresh = !a.guest && !first && !b.double && p.status,
+      move = fresh && moves.get(p.id)
     a.guest = p
+    if (move) moveIn(a, spot, move, boxes++)
+    a.place(spot, first || calm.matches)
     // un agente nuovo entra dall'ascensore e si presenta
-    if (fresh) {
+    if (fresh && !move) {
       const hello = () => speak(a, 'hello', p.role === 'lead' ? p.name : `${p.name}: ${p.title}`)
       calm.matches ? hello() : a.act([{ go: spot }, { pose: 'wave', ms: 1800, dir: 'down', run: hello }])
     }
@@ -151,6 +161,38 @@ function apply(next) {
   if (state.tower && state.tower.boss !== state.floor.id) scenes.called()
   const live = new Set(state.recent.map(doneKey))
   for (const k of hiddenSheets) if (!live.has(k)) hiddenSheets.delete(k)
+}
+
+// ---- chi si trasferisce
+
+/** Parla solo chi si trasferisce: gli agenti che porta con sé lo seguono. */
+const tellMove = (a, { person: p, alone }, kind, fact) =>
+  alone && sayAs(a, p, { joke: joke(kind), fact, tone: 'plain' })
+/** Raccoglie le sue cose, saluta e va all'ascensore. */
+function packUp(a, move) {
+  const bye = () => tellMove(a, move, 'packing', T.bubbles.movesTo(move.to.name))
+  if (calm.matches) {
+    bye()
+    return actors.delete(a.id)
+  }
+  a.skip()
+  a.packing = true
+  a.act([
+    { pose: 'box', ms: 2200, dir: 'down', hold: 'box', run: bye },
+    { pose: 'box', ms: 50, run: () => a.leave('box') },
+  ])
+}
+/** Esce dall'ascensore con lo scatolone, uno per volta, lo porta al suo posto e dice da dove arriva. */
+function moveIn(a, spot, move, turn) {
+  const hello = () => tellMove(a, move, 'arrived', T.bubbles.movedFrom(move.from.name))
+  if (calm.matches) return hello()
+  a.hold = 'box'
+  a.act([
+    { pose: 'box', ms: 60 + turn * 900, dir: 'down' },
+    { go: spot },
+    { pose: 'box', ms: 700, dir: 'down' },
+    { pose: 'wave', ms: 1800, dir: 'down', hold: null, run: hello },
+  ])
 }
 
 // ---- segni di quello che succede: cartellini che salgono e fasi delle build
@@ -968,7 +1010,9 @@ async function showState(next) {
   // appena acceso, il server non ha ancora niente da dire
   if (next && !next.computers && !raw) return false
   const translated = translate(next),
-    hadTower = !!raw?.tower
+    hadTower = !!raw?.tower,
+    // la stanza che riparte da capo non ha un prima: niente traslochi
+    moves = state ? movesBetween(raw?.tower, translated?.tower) : new Map()
   raw = next = translated
   received = Date.now()
   broken = unusable = false
@@ -990,7 +1034,7 @@ async function showState(next) {
     resize()
   }
   if (!ride) {
-    apply(floorView(next, floorId))
+    apply(floorView(next, floorId), moves)
     // un dato che non si riesce a disegnare si scopre qui, non a metà di un fotogramma
     draw(seconds())
   }
@@ -999,6 +1043,8 @@ async function showState(next) {
   // schema ed elenco aspettano
   await idle()
   refresh()
+  const mover = [...moves.values()].find(m => m.alone)
+  if (mover && !calm.matches) rideTower(mover)
   shownAt = received
 }
 /** Nessuna risposta, o una che non si riesce a usare: si torna all'ultima buona, si dice e si continua a chiedere. */

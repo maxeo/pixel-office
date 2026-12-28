@@ -36,6 +36,7 @@ It does show conversation titles, project names, provider and model.
 
 - never write to, copy or lock the database;
 - only the columns and fields written one by one in the queries, never `SELECT *`;
+- of closed conversations only the ids are looked at, and those are in an index: the rest is read only for the ones that are needed;
 - only queries that use an index (`python registry.py PATH --explain` shows it); the exceptions are the small tables and the count of closed conversations, every 30 seconds;
 - after 45 milliseconds the reading stops by itself and that round is skipped.
 
@@ -47,6 +48,8 @@ The database works in WAL mode: a reader does not stop a writer. Next to it ther
 - *a background job*: it is in the `pendingBackgroundTasks` list of `provider_threads`, and T3 is waiting for it. The page reads its kind (`kind`), whether it is awaited (`awaited`) and the id of its item (`itemId`), used only to find when it started (`startedAt`). The command and its description are in the same list, but never leave the query.
 
 The wait ends when T3 removes the job from the list or closes the task; on restart T3 empties the list by itself. If the agent's session (`status` in `provider_sessions`) is closed, the list does not count. A command left running that nobody waits for, such as a test server, is not a wait.
+
+**Who moves.** The database never says that an agent has gone over to another conversation: a message coming from there is not enough, and the page does not guess. Only the `moved` entry of `settings.json` says it. No new field is read: for each id written there the page asks for title, kind of link and original conversation, to know whether it exists and where it comes from. Status and waits stay those of T3 Code.
 
 A message counts as written by the person only if the database says so. Notifications, automations and messages between agents do not.
 
