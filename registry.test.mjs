@@ -226,6 +226,17 @@ db.commit(); db.close()`
   })
 }
 
+/** Col computer carico la lettura si interrompe da sola e risponde «busy»: la pagina riprova al giro dopo, e così le prove. */
+async function readCalmly(registry, moved) {
+  let out
+  for (let i = 0; i < 20; i++) {
+    out = await registry.read(moved)
+    if (out.error !== 'busy') break
+    await new Promise(r => setTimeout(r, 100))
+  }
+  return out
+}
+
 test('registro finto: persone, stati, messaggi e nessun testo riservato', { skip: NO_PYTHON }, async t => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-')),
     file = path.join(folder, 'finto.sqlite').replaceAll('\\', '/')
@@ -238,7 +249,7 @@ test('registro finto: persone, stati, messaggi e nessun testo riservato', { skip
   })
   fakeDatabase(file)
   const before = fs.readFileSync(file)
-  const raw = await registry.read()
+  const raw = await readCalmly(registry)
   assert.ok(raw.threads, JSON.stringify(raw))
   assert.ok(!JSON.stringify(raw).includes(SECRET))
   assert.deepEqual(fs.readFileSync(file), before)
@@ -290,7 +301,7 @@ test('registro finto: persone, stati, messaggi e nessun testo riservato', { skip
   assert.equal(altro.people[0].status, 'error')
   assert.deepEqual([casa.people[1].provider, casa.people[1].model, casa.people[1].effort], ['Claude', 'modello-1', 'high'])
   // il giro dopo usa quello che ha già letto e dice le stesse cose
-  const again = await registry.read()
+  const again = await readCalmly(registry)
   assert.deepEqual({ ...again, ms: 0 }, { ...raw, ms: 0 })
   // il messaggio programmato e la notifica non sono scritti a mano; la consegna di uno sconosciuto non conta
   assert.deepEqual(
@@ -335,7 +346,7 @@ test('chi ha chiuso il turno ma aspetta un comando o un agente è in attesa, fin
     const file = path.join(folder, name).replaceAll('\\', '/')
     fakeDatabase(file, more)
     const registry = new Registry(PYTHON, path.join(HERE, 'registry.py'), file)
-    const raw = await registry.read(),
+    const raw = await readCalmly(registry),
       gone = new Promise(r => registry.child.once('exit', r))
     registry.stop()
     await gone
@@ -406,7 +417,7 @@ test('chi si trasferisce cambia piano coi suoi agenti, e chi gli ha dato il comp
   })
   let raw
   const look = async (moved, more = {}) => {
-    raw = await registry.read(moved)
+    raw = await readCalmly(registry, moved)
     assert.ok(raw.threads, JSON.stringify(raw))
     assert.ok(!JSON.stringify(raw).includes(SECRET))
     return buildFloors(raw, { settings: { ...more, moved }, now: NOW })
@@ -492,7 +503,7 @@ test('un fork: da dove è nato, la riunione in attesa e quella consegnata; una c
     const file = path.join(folder, name).replaceAll('\\', '/')
     fakeDatabase(file, family, options)
     const registry = new Registry(PYTHON, path.join(HERE, 'registry.py'), file),
-      raw = await registry.read(moved),
+      raw = await readCalmly(registry, moved),
       gone = new Promise(r => registry.child.once('exit', r))
     registry.stop()
     await gone
@@ -888,7 +899,7 @@ test('il percorso del registro può avere cancelletti, percentuali e spazi', { s
     fakeDatabase(file)
     for (const p of [file, file.replaceAll('\\', '/')]) {
       const r = new Registry(PYTHON, path.join(HERE, 'registry.py'), p),
-        out = await r.read(),
+        out = await readCalmly(r),
         gone = new Promise(done => r.child.once('exit', done))
       r.stop()
       await gone
