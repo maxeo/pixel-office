@@ -467,10 +467,12 @@ export function matchThreads(raw, { settings = {}, team = [], branches = new Map
   return out
 }
 
+/** Il titolo che T3 dà alle conversazioni senza progetto. */
+export const NO_PROJECT = 'No project'
 /** Il progetto di un thread; quello senza titolo utile resta vuoto, e la pagina lo dice nella sua lingua. */
 function projectOf(raw, id) {
   const p = raw.projects[id]
-  return { project: !p || p.title === 'No project' ? '' : p.title, projectAt: time(p?.created) ?? 0 }
+  return { project: !p || p.title === NO_PROJECT ? '' : p.title, projectAt: time(p?.created) ?? 0 }
 }
 
 /**

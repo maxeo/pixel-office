@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { Pushes, gitFolderOf, githubRemotes, lastPush } from './pushes.mjs'
+import { Pushes, gitFolderAbove, gitFolderOf, githubRemotes, lastPush } from './pushes.mjs'
 import { createCollector } from './collector.mjs'
 
 const SECRET = 'nome-segreto',
@@ -73,6 +73,41 @@ test('push: le copie scrivono nella cartella git comune, e i rami con la barra s
     fs.utimesSync(old, new Date(NOW - 3600000), new Date(NOW - 3600000))
     assert.equal(look(), second(NOW - 3000))
     assert.ok(!JSON.stringify([...pushes.last, ...pushes.read]).includes(SECRET))
+  }))
+
+test('push: un progetto può stare in una sottocartella del repository, o non avere git', () =>
+  withFolder((dir, write) => {
+    const at = name => path.join(dir, name),
+      home = at('persona'),
+      above = name => gitFolderAbove(at(name), home)
+    write('persona/.git/config', '')
+    write('persona/casa/.git/config', GITHUB)
+    write('persona/casa/app/web/x', '')
+    write('persona/senza/x', '')
+    const git = at('persona/casa/.git')
+    assert.equal(above('persona/casa'), git)
+    assert.equal(above('persona/casa/app/web'), git)
+    assert.equal(above('persona/senza'), null, 'il repository della cartella personale non è del progetto')
+    assert.equal(above('persona'), at('persona/.git'), 'a meno che il progetto non sia proprio quella')
+    assert.equal(above('persona/casa/tolta'), null, 'una cartella che non esiste più non prende il git di sopra')
+    for (const odd of [null, 5, '', '.', 'office', '~/x', '//server/cartella', '\\\\server\\cartella']) assert.equal(gitFolderAbove(odd, home), null)
+
+    const pushes = new Pushes(),
+      tried = [],
+      find = f => (tried.push(f), gitFolderAbove(f, home)),
+      look = (name, now) => pushes.gitOf(at(name), find, now)
+    // due progetti dello stesso repository hanno la stessa cartella git
+    assert.equal(look('persona/casa', NOW), look('persona/casa/app', NOW))
+    look('persona/casa', NOW + 1e6)
+    assert.equal(tried.length, 2, 'quelle trovate non si cercano più')
+    for (const s of [0, 3, 59]) assert.equal(look('persona/senza', NOW + s * 1000), null)
+    assert.equal(tried.length, 3, 'le altre non a ogni giro')
+    write('persona/senza/.git/config', '')
+    assert.equal(look('persona/senza', NOW + 60000), at('persona/senza/.git'))
+    const angry = () => {
+      throw new Error(at('x'))
+    }
+    assert.equal(pushes.gitOf(at('vietata'), angry, NOW), null)
   }))
 
 test('push: quello che scrive git davvero, con push e fetch', t =>

@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { createCollector } from './collector.mjs'
 import { Registry, buildFloors, limitsOf, matchThreads, operationOf, providerOf, shortId, shortTitle } from './registry.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)),
@@ -24,7 +25,7 @@ const NO_PYTHON = (() => {
 const SECRET = 'TESTO-RISERVATO'
 
 /** Un registro finto: stesse tabelle, contenuto inventato. */
-function fakeDatabase(file, more, { transfersTable = true, runColumn = true } = {}) {
+function fakeDatabase(file, more, { transfersTable = true, runColumn = true, root } = {}) {
   const threads = [],
     transfers = [],
     runs = [],
@@ -206,11 +207,18 @@ CREATE INDEX {P}context_transfers_source_thread_status_idx ON {P}context_transfe
   }
 CREATE TABLE scheduled_tasks(task_id,title,prompt,enabled,schedule_json,project_id,thread_id,next_run_at,last_run_at,last_run_status,last_run_error,run_count,updated_at,webhook_token,webhook_secret,gate_script);
 CREATE TABLE projection_projects(project_id TEXT PRIMARY KEY,title,created_at); INSERT INTO projection_projects VALUES('p1','progetto','2026-01-01T00:00:00.000Z');''')
+if d['root']:
+    # una versione di T3 che dice anche dov'è il progetto; il secondo non ha conversazioni
+    for c in ('workspace_root','scripts_json'): db.execute(f'ALTER TABLE projection_projects ADD COLUMN {c}')
+    db.execute("INSERT INTO projection_projects(project_id,title,created_at) VALUES('p2','altro','2026-01-01T00:00:00.000Z')")
+    db.execute('UPDATE projection_projects SET workspace_root=?, scripts_json=?',(d['root'],'${SECRET}'))
+del d['root']
 for t,rows in d.items():
     for r in rows: db.execute(f"INSERT INTO {'' if t=='scheduled_tasks' else P}{t} VALUES({','.join('?'*len(r))}{',NULL,NULL' if t=='threads' else ''})",r)
 db.commit(); db.close()`
   execFileSync(PYTHON, ['-c', script, file], {
     input: JSON.stringify({
+      root: root ?? null,
       threads,
       runs,
       subagents,
@@ -658,6 +666,68 @@ a+=[out]
 print(json.dumps(a))`
   const got = JSON.parse(execFileSync(PYTHON, ['-B', '-c', script, HERE], { encoding: 'utf8', env: { ...process.env, PYTHONUTF8: '1' } }))
   assert.deepEqual(got, [1, true, true, 2, false, true, true, null, null, null])
+})
+
+test('la cartella del progetto serve al server per i push, e non esce da lì', { skip: NO_PYTHON }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-')),
+    // il progetto è una sottocartella del repository, e ha un nome che si riconosce
+    repository = path.join(dir, 'CARTELLA-RISERVATA'),
+    root = path.join(repository, 'pezzo'),
+    logs = path.join(repository, '.git/logs/refs/remotes/origin'),
+    at = Math.floor(Date.now() / 1000) - 2
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }))
+  for (const d of [root, logs]) fs.mkdirSync(d, { recursive: true })
+  fs.writeFileSync(path.join(repository, '.git/config'), '[remote "origin"]\n\turl = https://github.com/esempio/prova.git\n')
+  fs.writeFileSync(path.join(logs, 'main'), `0 0 Prova <prova@example.com> ${at} +0100\tupdate by push\n`)
+  const printed = ['log', 'warn', 'error'].map(k => t.mock.method(console, k, () => {}))
+  const look = async (name, options) => {
+    const home = path.join(dir, name),
+      file = path.join(home, 'finto.sqlite')
+    fs.mkdirSync(home)
+    fakeDatabase(file, null, options)
+    fs.writeFileSync(
+      path.join(home, 'settings.json'),
+      JSON.stringify({ registry: file, python: PYTHON, limits: { folder: '', accounts: [] } }),
+    )
+    fs.writeFileSync(path.join(home, 'workers.json'), '{}')
+    const collector = createCollector({
+      settingsFile: path.join(home, 'settings.json'),
+      workersFile: path.join(home, 'workers.json'),
+      data: path.join(home, 'data'),
+      run: async () => {
+        throw new Error('finto')
+      },
+      adb: async () => '',
+    })
+    let state
+    for (let i = 0; i < 20 && !state?.tower; i++) {
+      if (i) await new Promise(r => setTimeout(r, 100))
+      await collector.readRegistry()
+      state = JSON.parse(collector.state() || '{}')
+    }
+    collector.readPushes()
+    await collector.once()
+    collector.stop()
+    const text = collector.state()
+    for (const word of ['CARTELLA-RISERVATA', SECRET]) {
+      assert.ok(!text.includes(word))
+      assert.ok(!JSON.stringify(printed.flatMap(m => m.mock.calls.map(c => c.arguments.map(String)))).includes(word))
+      const data = path.join(home, 'data')
+      for (const f of fs.existsSync(data) ? fs.readdirSync(data) : [])
+        assert.ok(!fs.readFileSync(path.join(data, f), 'utf8').includes(word), f)
+    }
+    return JSON.parse(text).tower.floors.map(f => f.pushed)
+  }
+  const [known, unknown] = [await look('nuovo', { root }), await look('vecchio')]
+  assert.ok(known.length && known.every(p => p === at * 1000), String(known))
+  assert.ok(unknown.length && unknown.every(p => !p), 'senza la colonna la pagina va come prima')
+
+  const registry = new Registry(PYTHON, path.join(HERE, 'registry.py'), path.join(dir, 'nuovo/finto.sqlite')),
+    raw = await readCalmly(registry),
+    gone = new Promise(r => registry.child.once('exit', r))
+  registry.stop()
+  await gone
+  assert.deepEqual(raw.folders, { p1: root }, 'solo i progetti con una conversazione aperta')
 })
 
 test('registro con uno schema diverso o assente: un errore, non un blocco', { skip: NO_PYTHON }, async t => {

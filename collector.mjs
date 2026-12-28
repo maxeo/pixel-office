@@ -10,8 +10,8 @@ import { checkSettings, checkWorkers, isPlain } from './check.mjs'
 import { buildTeam, changedPaths, lastCommit } from './team.mjs'
 import { T } from './lang/index.mjs'
 import { History } from './history.mjs'
-import { Registry, buildFloors, limitsOf } from './registry.mjs'
-import { Pushes } from './pushes.mjs'
+import { NO_PROJECT, Registry, buildFloors, limitsOf } from './registry.mjs'
+import { Pushes, gitFolderAbove } from './pushes.mjs'
 import {
   closeRun,
   copyOf,
@@ -425,8 +425,8 @@ export function createCollector({
     }
   }
   /**
-   * I progetti e le loro cartelle git: si riconoscono dalle cartelle di lavoro delle conversazioni aperte, e quello del piano
-   * principale anche da `projectGit`. Un progetto che lavora solo nella sua cartella di partenza non si sa dov'è.
+   * I progetti e le loro cartelle git: si riconoscono dalla cartella del progetto e da quelle di lavoro delle conversazioni
+   * aperte, e quello del piano principale anche da `projectGit`. Chi è «Senza progetto» non ha una cartella sua.
    */
   const pushes = new Pushes()
   let gitsOf = new Map()
@@ -436,6 +436,10 @@ export function createCollector({
     for (const t of rows?.threads ?? []) {
       const git = t.folder && pushes.gitOf(t.folder)
       if (git) add(t.project, git)
+    }
+    for (const [project, folder] of Object.entries(rows?.folders ?? {})) {
+      const git = folder && rows.projects[project]?.title !== NO_PROJECT && pushes.gitOf(folder, gitFolderAbove)
+      if (git) add(project, git)
     }
     const main = rows?.threads.find(t => t.id === settings.main)
     if (PROJECT_GIT && (main || !rows)) add(main?.project ?? '', path.resolve(PROJECT_GIT))

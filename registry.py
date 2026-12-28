@@ -132,6 +132,8 @@ QUERIES = {
         WHERE t.thread_id = ? AND json_extract(o.value, '$.id') IN ('effort', 'reasoningEffort', 'thought_level') LIMIT 1""",
     'count': f"SELECT json_array_length(payload_json, '$.pullRequests') n FROM {P}threads WHERE thread_id = ?",
     'projects': 'SELECT project_id id, title, created_at created FROM projection_projects',
+    # la cartella di partenza: serve solo al server, per trovare la cartella git. In pagina non arriva
+    'folders': 'SELECT project_id id, workspace_root folder FROM projection_projects',
 }
 stamp = lambda ago: time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time.time() - ago))
 
@@ -306,12 +308,16 @@ def read(path, moved={}):
         projects = {
             p['id']: {'title': p['title'], 'created': p['created']} for p in kept('projects', SLOW, lambda: rows('projects'))
         }
+        # solo dei progetti che hanno una conversazione aperta; senza quella colonna non si sa e basta
+        used = {t['project'] for t in threads.values()}
+        folders = {p['id']: p['folder'] for p in kept('folders', SLOW, lambda: optional('folders')) if p['id'] in used}
         return {
             'threads': list(threads.values()),
             'closed': closed,
             'places': places,
             'tasks': kept('tasks', QUIET, lambda: optional('tasks')),
             'projects': projects,
+            'folders': folders,
             'ms': round((time.perf_counter() - started) * 1000, 1),
         }
     finally:

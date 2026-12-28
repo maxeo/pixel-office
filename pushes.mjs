@@ -1,10 +1,13 @@
 // Quando è partito qualcosa verso GitHub: lo dicono i registri che git tiene sul disco, senza rete e senza lanciare git. Ogni
 // riga contiene anche nome ed email di chi ha scritto: da qui escono solo le ore.
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 /** Quello che è successo prima non si racconta: un registro fermo da più di così non si apre nemmeno. */
 const RECENT = 10 * 60000
+/** Una cartella senza git si ricerca solo dopo un po': può averlo ricevuto nel frattempo. */
+const AGAIN = 60000
 const readText = f => {
   try {
     return fs.readFileSync(f, 'utf8')
@@ -44,20 +47,43 @@ export function gitFolderOf(folder) {
     common = readText(path.join(dir, 'commondir')).trim()
   return common ? path.resolve(dir, common) : dir
 }
+/**
+ * La cartella git di un progetto, che può essere una sottocartella del repository: si sale come fa git. Ci si ferma alla
+ * cartella personale: se è un repository, non è di tutti i progetti che ci stanno dentro. Una cartella di rete non si guarda,
+ * perché da spenta fermerebbe il server.
+ */
+export function gitFolderAbove(folder, home = os.homedir()) {
+  if (typeof folder !== 'string' || !path.isAbsolute(folder) || /^[\\/]{2}/.test(folder)) return null
+  const start = path.resolve(folder)
+  if (!fs.statSync(start, { throwIfNoEntry: false })?.isDirectory()) return null
+  for (let dir = start; ; dir = path.dirname(dir)) {
+    if (dir !== start && path.relative(home, dir) === '') return null
+    const git = gitFolderOf(dir)
+    if (git || dir === path.dirname(dir)) return git
+  }
+}
 
 /** L'ultimo push di ogni progetto, un giro per volta: si aprono solo i registri appena toccati. */
 export class Pushes {
   constructor() {
-    Object.assign(this, { last: new Map(), read: new Map(), folders: new Map() })
+    Object.assign(this, { last: new Map(), read: new Map(), folders: new Map(), missing: new Map() })
   }
-  /** La cartella git di una cartella di lavoro; quelle trovate non si cercano più. */
-  gitOf(folder) {
-    if (!this.folders.has(folder)) {
-      const git = gitFolderOf(folder)
-      if (!git) return null
-      this.folders.set(folder, git)
+  /**
+   * La cartella git di una cartella di lavoro o, con `gitFolderAbove`, di un progetto. Quelle trovate non si cercano più, le
+   * altre ogni tanto.
+   */
+  gitOf(folder, find = gitFolderOf, now = Date.now()) {
+    const known = this.folders.get(folder)
+    if (known || now - this.missing.get(folder) < AGAIN) return known ?? null
+    let git = null
+    try {
+      git = find(folder)
+    } catch {
+      // una cartella che non si può leggere vale come una senza git; l'errore conterrebbe il percorso
     }
-    return this.folders.get(folder)
+    if (git) this.folders.set(folder, git)
+    else this.missing.set(folder, now)
+    return git
   }
   /** Guarda le cartelle git date e ricorda l'ora dell'ultimo push di ognuna. */
   look(gits, now) {
@@ -79,7 +105,12 @@ export class Pushes {
       const file = path.join(dir, e.name)
       if (e.isDirectory()) this.walk(git, file, now)
       else if (e.isFile()) {
-        const time = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0
+        let time = 0
+        try {
+          time = fs.statSync(file).mtimeMs
+        } catch {
+          // sparito o vietato: si salta, senza un errore che direbbe il percorso
+        }
         if (now - time > RECENT || this.read.get(file) === time) continue
         this.read.set(file, time)
         const at = lastPush(readText(file))
