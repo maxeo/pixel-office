@@ -4,6 +4,14 @@
 
 A sinistra c'è il palazzo, con un piano per conversazione; a destra la stanza del piano scelto. Col mouse sopra, un oggetto si illumina. Con un clic si apre la sua scheda, che spiega tutto a parole. Il pulsante in alto «Chi lavora con chi» fa scendere lo schema degli agenti. Con Tab si apre un elenco delle stesse cose, per chi usa la tastiera.
 
+## Sul telefono
+
+![Il palazzo, una stanza e una scheda su uno schermo stretto](images/telefono.png)
+
+Su uno schermo stretto, o in una finestra stretta, si vede una cosa per volta. Si parte dal palazzo: sotto ogni piano c'è scritto chi lavora, chi aspetta e chi vuole una risposta. Toccando un piano si entra nella stanza; si torna con la freccia in alto o col tasto indietro.
+
+La stanza è divisa in due metà, una sotto l'altra, e più in basso c'è l'elenco a parole. Girando il telefono si vede intera. Un tocco apre la scheda; si chiude con la × o toccando fuori. I pulsanti gialli di chi aspetta una risposta restano sempre sullo schermo.
+
 ## Le persone
 
 | Segno | Significato |

@@ -38,6 +38,8 @@ Dice «Avviata» solo quando la pagina risponde davvero; altrimenti mostra le ul
 
 Per farsi un'idea con dati finti c'è <http://localhost:8790/office?demo>: tutte le scene in poco più di tre minuti.
 
+Su uno schermo stretto la pagina cambia forma: [come si usa](docs/simboli.md#sul-telefono). Il server risponde solo a questo PC: la pagina non si apre da un altro apparecchio.
+
 ## Impostazioni
 
 Tutte facoltative. Si copia `settings.example.json` in `settings.json` e si tiene solo quello che serve: il resto non compare. Nei percorsi si usa `/`, e `~/` per la propria cartella. `settings.json`, `workers.json` e `.data/` restano su questo PC: git li ignora.

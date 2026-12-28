@@ -85,10 +85,16 @@ const obstacles = main => [
   ROUND_TABLE,
   ...PLANTS.map(p => ({ ...p, w: 8, h: 8 })),
 ]
+/** La stanza si vede in due metà: niente deve stare a cavallo del taglio (`CUT` in blocks.mjs). */
+export let halved = false
+const HALVED_ROW = [136, 184, 232, 280, 352].map(x => ({ x, y: 264, w: 40, h: 16 }))
 export const GRID = new Uint8Array(COLS * ROWS)
 /** Sceglie la pianta del piano: tavoli e passaggi cambiano sul posto, così tutti vedono quelli giusti. */
-export function usePlan(main) {
-  Object.assign(SEATS, TABLES[main ? 'main' : 'plain'])
+export function usePlan(main, split = false) {
+  halved = split
+  const tables = TABLES[main ? 'main' : 'plain']
+  Object.assign(SEATS, tables)
+  if (split) Object.assign(SEATS, main ? { small: HALVED_ROW } : { more: [...tables.more.slice(0, 6), ...HALVED_ROW] })
   GRID.fill(0)
   for (const o of obstacles(main))
     for (let r = Math.floor(o.y / TILE); r < Math.ceil((o.y + o.h) / TILE); r++)

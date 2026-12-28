@@ -17,6 +17,7 @@ import {
   WALL,
   WIDTH,
   ZONES,
+  halved,
 } from './plan.mjs'
 import { failed, hourText } from './schedule.mjs'
 import { T } from '../lang/index.mjs'
@@ -176,7 +177,7 @@ function paintPlain(ctx, hour, signs, { floor, wall, rug }) {
   box(ctx, 0, 43, WIDTH, 1, wall[1])
   ctx.fillStyle = '#0b121140'
   ctx.fillRect(0, WALL, WIDTH, 3)
-  for (const x of [130, 200, 304]) windowAt(ctx, x, 3, 58, 27, hour)
+  for (const x of halved ? [130, 200] : [130, 200, 304]) windowAt(ctx, x, 3, 58, 27, hour)
   paintSign(ctx, HOME, signs[HOME.id])
 }
 

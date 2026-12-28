@@ -33,6 +33,7 @@ Nella cartella `office/`:
 | `plan.mjs` | la pianta: misure, mobili, posti, passaggi |
 | `view.mjs` | un fotogramma: che cosa va davanti e che cosa dietro |
 | `furniture.mjs`, `sprites.mjs`, `font.mjs` | i disegni |
+| `blocks.mjs` | come la stanza sta nella pagina: intera, o in due metà su uno schermo stretto |
 | `canvas.mjs` | i disegni tenuti da parte: dove stanno e quando si rifanno |
 | `overlay.mjs`, `bubbles.mjs`, `phrases.mjs` | schede, fumetti ed elenco; le parole |
 | `schedule.mjs` | le automazioni a parole |
@@ -42,6 +43,8 @@ Nella cartella `office/`:
 La strada di un dato: `collector.mjs` → `/state.json` → `translate` (dai codici alle parole) → `floorView` (un piano) → `placeBodies` (un posto a ognuno) → `drawScene`.
 
 La tela è di 640×296 pixel, su una griglia da 8. Le piante sono due, scelte da `usePlan`: col piano delle build e senza; questo PC c'è in tutte e due. I file della pagina si rileggono a ogni richiesta: basta ricaricare. Dopo una modifica ai file del server serve `start.ps1`.
+
+**Schermo stretto.** Fino a 700 pixel di larghezza, o col telefono girato, `office.mjs` mette la classe `phone` alla pagina: lo stile sta tutto lì sotto in `office.html`. `inside` dice se si vede la stanza o il palazzo, e lo decide l'indirizzo (`floor=`). La stanza si disegna a parte e si copia in due tele, tagliata a `CUT`: un mobile nuovo non deve stare a cavallo di quella riga. Quando la stanza non è sullo schermo non si disegna niente.
 
 ## I testi
 
@@ -83,6 +86,6 @@ Per guardare la pagina senza aprirla:
 node tools/screenshot.mjs "http://localhost:8790/office?demo&lang=it&from=12" 1920x1080 .data/prova.png 4000
 ```
 
-`from` fa partire la Dimostrazione da quel secondo. L'ultimo argomento, facoltativo, è JavaScript da eseguire prima della foto. Le foto della documentazione si fanno **solo** dalla Dimostrazione.
+`390x844@3` al posto della misura finge un telefono. `from` fa partire la Dimostrazione da quel secondo. L'ultimo argomento, facoltativo, è JavaScript da eseguire prima della foto. Le foto della documentazione si fanno **solo** dalla Dimostrazione.
 
 Per provare una modifica accanto alla pagina vera si usano altre impostazioni e un'altra porta, da Git Bash: `SETTINGS=.data/prova.json PORT=8791 node server.mjs`.

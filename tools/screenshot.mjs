@@ -1,5 +1,6 @@
 // Fotografa una pagina con Edge senza finestra e dice se la console è pulita.
 // Uso: node tools/screenshot.mjs URL LARGHEZZAxALTEZZA uscita.png ATTESA_MS ["javascript da eseguire prima della foto"]
+// LARGHEZZAxALTEZZA@3 finge un telefono: tre pixel dello schermo per ogni pixel della pagina, e il tocco.
 // Più foto insieme: separale con «--». Nella documentazione solo foto della Dimostrazione (/office?demo).
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -14,7 +15,7 @@ const pause = ms => new Promise(r => setTimeout(r, ms))
 await Promise.all(
   jobs.map(async ([url, size, out, wait, script]) => {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-office-')),
-      [width, height] = size.split('x').map(Number),
+      [width, height, density] = size.split(/[x@]/).map(Number),
       log = []
     const browser = spawn(
       BROWSER,
@@ -60,7 +61,8 @@ await Promise.all(
         })
       for (const area of ['Runtime', 'Log', 'Page']) await send(`${area}.enable`)
       await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: density || 1, mobile: !!density })
+      if (density) await send('Emulation.setTouchEmulationEnabled', { enabled: true })
       await send('Page.navigate', { url })
       await pause(+wait)
       let answer = ''

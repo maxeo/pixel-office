@@ -38,6 +38,8 @@ It says "Started" only when the page really answers; otherwise it shows the last
 
 To look around with made-up data, open <http://localhost:8790/office?demo>: every scene in just over three minutes.
 
+On a narrow screen the page changes shape: [how to use it](docs/symbols.md#on-the-phone). The server answers only this PC: the page does not open from another device.
+
 ## Settings
 
 All optional. Copy `settings.example.json` to `settings.json` and keep only what you need: what you leave out does not show up. In paths use `/`, and `~/` for your own folder. `settings.json`, `workers.json` and `.data/` stay on this PC: git ignores them.

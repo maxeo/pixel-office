@@ -10,11 +10,14 @@ import {
   HANDOVER,
   DOOR,
   GRID,
+  HEIGHT,
   LOUNGE_SIZE,
   PARTY,
   SEATS,
   STROLLS,
   TILE,
+  WIDTH,
+  ZONES,
   frontOfPull,
   frontOfSheet,
   nearOf,
@@ -24,9 +27,11 @@ import {
 } from './office/plan.mjs'
 import { findPath } from './office/path.mjs'
 import { floorView, latestFloor, openProblems, peopleOf, placeBodies } from './office/scene.mjs'
+import { CUT, blocksOf, boxToPage, nearest, toPage, toRoom } from './office/blocks.mjs'
 import { compareStates, movesBetween, operationsBetween, talkNews } from './office/events.mjs'
 import { BossScenes, variantOf } from './office/boss.mjs'
 import { Actor } from './office/actors.mjs'
+import { crewHtml } from './office/tower.mjs'
 import { chipOf, contrast, paint } from './office/sprites.mjs'
 import { drawLimits, isOver, paceOf, timeLeft, worstPace } from './office/furniture.mjs'
 import { alarmOf, hourText, leftText, scheduleText, whenText } from './office/schedule.mjs'
@@ -148,9 +153,9 @@ test('git: file cambiati e ultimo commit', () => {
   assert.equal(lastCommit(null), null)
 })
 
-for (const main of [true, false])
-  test(`ogni posto si raggiunge dall’ascensore senza attraversare i mobili, piano ${main ? 'coi computer' : 'semplice'}`, t => {
-    usePlan(main)
+for (const [main, split] of [[true], [false], [true, true], [false, true]])
+  test(`ogni posto si raggiunge dall’ascensore senza attraversare i mobili, piano ${main ? 'coi computer' : 'semplice'}${split ? ' in due metà' : ''}`, t => {
+    usePlan(main, split)
     t.after(() => usePlan(true))
     const spots = [
       ...(main ? ['first', 'second', 'here'] : []).flatMap(host =>
@@ -1263,4 +1268,54 @@ test('un abbonamento con dati vecchi si vede spento e senza passo; un periodo az
   } finally {
     setLanguage('it')
   }
+})
+
+test('schermo stretto: la stanza sta tutta in larghezza, in due metà, e nessun mobile è a cavallo del taglio', t => {
+  t.after(() => usePlan(true))
+  for (const width of [320, 360, 390, 430, 639])
+    for (const dpr of [1, 2, 2.625, 3]) {
+      const { split, height, blocks } = blocksOf({ width, height: 700, dpr, phone: true })
+      assert.ok(split && blocks.length === 2)
+      for (const b of blocks) {
+        assert.ok(b.left >= 0 && b.left + b.w * b.scale <= width, `${width} ${dpr}`)
+        // di quarto in quarto di pixel dello schermo: i pixel del disegno restano netti
+        assert.ok(Math.abs(b.scale * dpr * 4 - Math.round(b.scale * dpr * 4)) < 1e-9)
+      }
+      assert.ok(blocks[1].top >= HEIGHT * blocks[0].scale && height >= blocks[1].top + HEIGHT * blocks[1].scale - 1)
+      assert.equal(blocks[0].w + blocks[1].w, WIDTH)
+    }
+  for (const main of [true, false]) {
+    usePlan(main, true)
+    const things = [...Object.values(SEATS).flat(), ...(main ? ZONES.flatMap(z => [z.cabinet, z.bench, ...z.desks]) : [])]
+    for (const o of things) assert.ok(o.x + o.w <= CUT || o.x >= CUT, `${main} ${o.x}`)
+  }
+  // telefono girato: intera; su schermo largo la misura è quella di sempre
+  assert.deepEqual(blocksOf({ width: 844, height: 342, dpr: 2, phone: true }).split, false)
+  assert.equal(blocksOf({ width: 1628, height: 820 }).blocks[0].scale, 2.5)
+  assert.equal(blocksOf({ width: 500, height: 300 }).blocks[0].scale, 1.5)
+})
+
+test('schermo stretto: ogni punto toccato torna al suo posto nella stanza, e il dito prende anche lì accanto', () => {
+  const layout = blocksOf({ width: 390, height: 700, dpr: 3, phone: true })
+  for (const p of [{ x: 0, y: 0 }, { x: 351, y: 200 }, { x: 352, y: 10 }, { x: 600, y: 290 }]) {
+    const i = p.x < CUT ? 0 : 1,
+      on = toPage(layout, p),
+      { x, y } = toRoom(layout, i, on.x - layout.blocks[i].left, on.y - layout.blocks[i].top)
+    assert.ok(Math.abs(x - p.x) < 1e-9 && Math.abs(y - p.y) < 1e-9)
+  }
+  assert.equal(boxToPage(layout, { x: 560, y: 0, w: 10, h: 10 }).w, 10 * layout.blocks[1].scale)
+  const targets = [
+    { id: 'a', box: { x: 100, y: 100, w: 18, h: 30 } },
+    { id: 'b', box: { x: 130, y: 100, w: 18, h: 30 } },
+  ]
+  const at = x => nearest(targets, { x, y: 115, scale: 1 })
+  assert.deepEqual([at(109), at(90), at(122), at(127), at(80), at(200)], ['a', 'a', 'a', 'b', null, null])
+})
+
+test('sotto ogni piano, sul telefono: chi lavora, chi aspetta e chi vuole una risposta', () => {
+  const who = (short, status) => ({ short, status }),
+    html = crewHtml({ people: [who('Uno', 'works'), who('<b>Due', 'agents'), who('Tre', 'asks'), who('Quattro', 'done')] })
+  assert.deepEqual(html.match(/class="(\w+)"/g), ['class="asks"', 'class="ok"', 'class="warn"'])
+  assert.ok(html.includes('&lt;b&gt;Due') && !html.includes('Quattro'))
+  assert.ok(crewHtml({ people: [who('Quattro', 'done')] }).includes('Nessuno'))
 })

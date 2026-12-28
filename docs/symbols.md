@@ -4,6 +4,14 @@
 
 On the left is the tower, with one floor per conversation; on the right the room of the chosen floor. With the mouse over it, an object lights up. A click opens its card, which explains everything in words. The button at the top, "Who works with whom", brings down the diagram of the agents. Tab opens a list of the same things, for keyboard users.
 
+## On the phone
+
+![The tower, a room and a card on a narrow screen](images/phone.png)
+
+On a narrow screen, or in a narrow window, you see one thing at a time. It starts from the tower: under each floor it says who is working, who is on hold and who wants an answer. Touch a floor to enter the room; go back with the arrow at the top or with the back key.
+
+The room is split into two halves, one below the other, and further down there is the list in words. Turn the phone to see it whole. A touch opens the card; close it with the × or by touching outside. The yellow buttons of those waiting for an answer always stay on the screen.
+
 ## People
 
 | Sign | Meaning |

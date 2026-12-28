@@ -73,6 +73,8 @@ export const IT = {
     everything: 'Tutto quello che c’è nell’ufficio',
     whoWithWho: 'Chi lavora con chi',
     closeCard: 'Chiudi la scheda',
+    closeChart: 'Chiudi lo schema',
+    back: 'Torna al palazzo',
     /** Perché non si vedono le conversazioni, e che cosa fare. */
     registry: {
       off: 'il registro di T3 Code non è collegato: si indica in settings.json, alla voce «registry»',
@@ -396,6 +398,13 @@ export const IT = {
     summary: (working, waiting, snoozed, ago) =>
       `${working ? `${working} al lavoro` : 'Nessuno al lavoro'}${waiting ? `, ${waiting} in attesa` : ''}${snoozed ? ' · rimandato' : ''} · ultima attività ${ago} fa`,
     asks: (names, who) => (who ? `Aspetta ${who}: ${names}` : `Aspetta una risposta: ${names}`),
+    crew: {
+      works: 'Al lavoro',
+      waits: 'In attesa',
+      asks: who => (who ? `Aspetta ${who}` : 'Aspetta una risposta'),
+      error: 'Fermo per un errore',
+      nobody: 'Nessuno al lavoro',
+    },
     stopped: n => `${one(n, 'agente fermo', 'agenti fermi')} per un errore`,
   },
   /** Le scritte sulla tela: caratteri disegnati in font.mjs, e devono stare nel loro cartello. */

@@ -69,6 +69,8 @@ export const EN = {
     everything: 'Everything in the office',
     whoWithWho: 'Who works with whom',
     closeCard: 'Close the card',
+    closeChart: 'Close the chart',
+    back: 'Back to the tower',
     /** Why there are no conversations, and what to do about it. */
     registry: {
       off: 'the T3 Code registry is not connected: set it in settings.json, under “registry”',
@@ -383,6 +385,13 @@ export const EN = {
     summary: (working, waiting, snoozed, ago) =>
       `${working ? `${working} at work` : 'Nobody at work'}${waiting ? `, ${waiting} on hold` : ''}${snoozed ? ' · snoozed' : ''} · last activity ${ago} ago`,
     asks: (names, who) => (who ? `Waiting for ${who}: ${names}` : `Waiting for an answer: ${names}`),
+    crew: {
+      works: 'At work',
+      waits: 'On hold',
+      asks: who => (who ? `Waiting for ${who}` : 'Waiting for an answer'),
+      error: 'Stopped by an error',
+      nobody: 'Nobody at work',
+    },
     stopped: n => `${one(n, 'agent', 'agents')} stopped by an error`,
   },
   /** Texts on the canvas: letters drawn in font.mjs, and they must fit their sign. */

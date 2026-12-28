@@ -102,7 +102,7 @@
       }
       body:not(.demo) .only-demo,
       body:not(.bare) .only-bare {
-        display: none;
+        display: none !important;
       }
       #middle {
         flex: 1;
@@ -127,14 +127,14 @@
         position: relative;
         overflow: hidden;
       }
-      #room {
+      #stage canvas {
         display: block;
         image-rendering: pixelated;
         opacity: 0;
         transition: opacity 0.4s;
         touch-action: manipulation;
       }
-      .ready #room {
+      #stage.ready canvas {
         opacity: 1;
       }
       #card,
@@ -599,6 +599,12 @@
         background: #1a2524;
         white-space: nowrap;
       }
+      .crew,
+      #back,
+      #chart-close,
+      #room-right {
+        display: none;
+      }
       .plate b {
         font-weight: 600;
         overflow: hidden;
@@ -951,6 +957,9 @@
         margin: 0;
         padding: 0;
       }
+      #list button b {
+        font-weight: inherit;
+      }
       #list button {
         width: 100%;
         text-align: left;
@@ -965,22 +974,348 @@
         outline: 2px solid var(--warn);
         outline-offset: 1px;
       }
-      @media (max-width: 700px) {
-        #bar {
-          flex-wrap: wrap;
+      /* schermo stretto, telefono o finestra: scorre la pagina, e si vede il palazzo oppure una stanza. La classe la mette
+         office.mjs */
+      .phone {
+        height: auto;
+        min-height: 100dvh;
+        overflow: visible;
+        padding-bottom: var(--calls, 0px);
+        -webkit-text-size-adjust: 100%;
+      }
+      .phone #bar {
+        position: sticky;
+        top: 0;
+        z-index: 7;
+        height: 48px;
+        min-height: 0;
+        padding: 0 8px;
+        gap: 6px;
+        background: var(--page);
+      }
+      .phone #top {
+        flex-wrap: nowrap;
+        padding-left: 6px;
+      }
+      .phone h1 {
+        font-size: 1.0625rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .phone.inside:has(#tower:not([hidden])) #back {
+        display: block;
+        flex: none;
+        width: 44px;
+        height: 44px;
+        border: 0;
+        color: inherit;
+        /* una freccia a gradini, come il resto dei disegni */
+        background:
+          linear-gradient(currentColor 0 0) 11px 21px / 22px 3px no-repeat,
+          linear-gradient(currentColor 0 0) 14px 18px / 3px 9px no-repeat,
+          linear-gradient(currentColor 0 0) 17px 15px / 3px 15px no-repeat,
+          linear-gradient(currentColor 0 0) 20px 12px / 3px 6px no-repeat,
+          linear-gradient(currentColor 0 0) 20px 27px / 3px 6px no-repeat;
+      }
+      .phone:not(.inside) :is(#chart-toggle, #scroller, #list),
+      .phone.inside #tower {
+        display: none;
+      }
+      .phone #chart-toggle {
+        min-height: 44px;
+      }
+      #below {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 10px;
+        padding: 4px 14px;
+        font-size: 0.8125rem;
+        color: var(--soft);
+      }
+      #below #note {
+        flex: 1 1 100%;
+      }
+      #below p {
+        margin: 0;
+      }
+      #below a {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        color: var(--ink);
+      }
+      .phone #calls {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 6px 8px;
+        background: var(--page);
+        border-top: 1px solid var(--line);
+      }
+      .phone #calls:empty {
+        display: none;
+      }
+      .phone #calls button {
+        flex: 1 1 45%;
+        min-width: 0;
+        min-height: 44px;
+        line-height: 1.2;
+      }
+      .phone #middle,
+      .phone #scroller,
+      .phone #tower,
+      .phone #building {
+        display: block;
+        height: auto;
+        overflow: visible;
+      }
+      .phone #tower {
+        width: auto;
+        border: 0;
+      }
+      .phone #tower h2,
+      .phone #floor-info,
+      .phone #cab {
+        display: none;
+      }
+      .phone #building {
+        padding: 4px 8px 12px;
+      }
+      .phone .project {
+        padding: 8px 8px 6px;
+        font-size: 0.875rem;
+      }
+      .phone .floor canvas {
+        height: auto;
+        aspect-ratio: 6;
+      }
+      .phone .plate {
+        padding: 6px 10px 0;
+        font-size: 0.9375rem;
+      }
+      .phone .plate small {
+        font-size: 0.8125rem;
+      }
+      .phone .crew {
+        display: block;
+        padding: 0 10px 9px;
+        background: #1a2524;
+        font-size: 0.8125rem;
+        color: var(--soft);
+        overflow-wrap: anywhere;
+      }
+      .crew span {
+        display: block;
+      }
+      .crew b {
+        font-weight: 400;
+        color: var(--ink);
+      }
+      .crew .bad {
+        font-weight: 400;
+      }
+      .crew .asks {
+        color: #f0c64a;
+        font-weight: 600;
+      }
+      .phone .floor[aria-current] {
+        box-shadow: none;
+      }
+      .phone .floor[aria-current] .plate {
+        background: #1a2524;
+      }
+      .phone .floor .sign {
+        font-size: 1.125rem;
+        padding: 2px 10px;
+      }
+      .phone #tower-boss {
+        left: 15%;
+        width: 36px;
+        margin-top: 8px;
+      }
+      .phone #tower-mover {
+        width: 36px;
+      }
+      .phone #lodge,
+      .phone #rest {
+        font-size: 0.8125rem;
+      }
+      .phone #lodge summary {
+        min-height: 44px;
+        padding: 12px 10px;
+      }
+      .phone #stage {
+        margin: 0 auto;
+      }
+      .phone #stage canvas {
+        position: absolute;
+      }
+      .phone .bubble {
+        max-width: 200px;
+        font-size: 0.75rem;
+      }
+      .phone #card {
+        position: fixed;
+        z-index: 8;
+        top: auto;
+        bottom: var(--calls, 0px);
+        width: 100%;
+        max-width: none;
+        max-height: 65dvh;
+        overscroll-behavior: contain;
+        border-width: 1px 0 0;
+        box-shadow: 0 -8px 28px #0009;
+        border-radius: 14px 14px 0 0;
+        padding: 14px 16px 18px;
+      }
+      .phone #card h2 {
+        padding: 2px 44px 4px 0;
+        font-size: 1.0625rem;
+      }
+      .phone #card a {
+        display: inline-flex;
+        align-items: center;
+        min-width: 44px;
+        min-height: 44px;
+      }
+      .phone :is(#close, #chart-close) {
+        display: block;
+        position: sticky;
+        float: right;
+        top: 0;
+        right: 0;
+        z-index: 1;
+        width: 44px;
+        height: 44px;
+        margin: -4px -6px 0 8px;
+        border: 0;
+        border-radius: 10px;
+        background: var(--line);
+        color: var(--ink);
+        font: inherit;
+        font-size: 1.5rem;
+        line-height: 1;
+      }
+      .phone #card h2 {
+        padding-right: 0;
+      }
+      .phone #chart {
+        position: fixed;
+        z-index: 6;
+        top: 48px;
+        bottom: var(--calls, 0px);
+        max-height: none;
+        background: #141c1b;
+        overscroll-behavior: contain;
+        padding: 14px 16px;
+      }
+      .phone #tree .lead {
+        width: auto;
+      }
+      .phone #tree {
+        text-align: left;
+      }
+      .phone #tree :is(.top, li)::before,
+      .phone #tree :is(.top, li)::after {
+        display: none;
+      }
+      .phone #tree :is(ul, .helpers) {
+        display: block;
+      }
+      .phone #tree li {
+        padding: 6px 0 0;
+      }
+      .phone .helpers {
+        margin-left: 14px;
+        padding: 0 0 0 10px;
+        border-left: 1px solid #40504d;
+      }
+      .phone .node {
+        display: flex;
+        width: 100%;
+        min-height: 44px;
+        font-size: 0.9375rem;
+      }
+      /* sul telefono quello che dice l'icona accanto alla testa si legge a parole */
+      .phone .node em {
+        position: static;
+        width: auto;
+        height: auto;
+        clip-path: none;
+        flex: 1;
+        min-width: 0;
+        font-style: normal;
+        font-weight: 400;
+        font-size: 0.8125rem;
+        color: var(--soft);
+        text-align: right;
+        white-space: normal;
+      }
+      .phone #key {
+        justify-content: flex-start;
+      }
+      body.phone.inside #list {
+        position: static;
+        width: auto;
+        height: auto;
+        max-height: none;
+        clip-path: none;
+        overflow: visible;
+        white-space: normal;
+        border: 0;
+        background: none;
+        padding: 6px 14px 14px;
+        font-size: 0.9375rem;
+      }
+      .phone #list h2 {
+        margin: 14px 0 0;
+      }
+      .phone #list li {
+        border-top: 1px solid var(--line);
+      }
+      .phone #list button {
+        min-height: 44px;
+        padding: 8px 0;
+      }
+      .phone #list button b {
+        font-weight: 600;
+      }
+      .phone #lost {
+        position: fixed;
+        z-index: 9;
+        width: max-content;
+      }
+      .phone :is(#middle, #below, #list) {
+        flex: none;
+      }
+      /* telefono girato: l'altezza è poca e serve alla stanza. Gli avvisi salgono nell'intestazione, il resto va sotto */
+      @media (min-width: 701px) {
+        .phone.inside #below {
+          order: 1;
         }
-        #top {
-          flex-basis: 100%;
+        .phone.inside #list {
+          order: 2;
         }
-        #middle {
-          flex-direction: column;
+        .phone #calls {
+          position: static;
+          flex: 0 1 auto;
+          flex-wrap: nowrap;
+          min-width: 0;
+          padding: 0;
+          border: 0;
         }
-        #tower {
-          width: auto;
-          max-height: 40dvh;
+        .phone #calls button {
+          flex: 0 1 auto;
         }
-        #floor-info {
-          min-height: 0;
+        .phone #building {
+          max-width: 540px;
+          margin: 0 auto;
+        }
+        .phone #card {
+          max-height: 80dvh;
         }
       }
       @media (prefers-reduced-motion: reduce) {
@@ -996,7 +1331,7 @@
         .bubble.dots i {
           color: #22302e;
         }
-        #room {
+        #stage canvas {
           transition: none;
         }
       }
@@ -1004,6 +1339,7 @@
   </head>
   <body>
     <header id="bar">
+      <button id="back" type="button" data-t-label="page.back"></button>
       <div id="top">
         <h1 data-t="page.office"></h1>
         <p data-t="page.loading"></p>
@@ -1014,6 +1350,7 @@
       <a class="quiet only-bare" href="/office?demo" data-t="page.demo"></a
       ><a class="only-demo" href="/office" data-t="page.realData"></a>
     </header>
+    <div id="below" hidden><div id="note"></div></div>
     <main id="middle">
       <aside id="tower" data-t-label="tower.label" hidden>
         <h2 data-t="tower.title"></h2>
@@ -1035,6 +1372,7 @@
         <div id="scroller">
           <div id="stage">
             <canvas id="room" role="img" data-t-label="page.room"></canvas>
+            <canvas id="room-right" aria-hidden="true" hidden></canvas>
             <div id="bubbles" aria-hidden="true"></div>
             <div id="card" hidden>
               <button id="close" type="button" data-t-label="page.closeCard">×</button>
@@ -1049,6 +1387,7 @@
         </div>
         <div id="lost" role="alert" hidden><b id="lost-why"></b><span id="lost-time"></span></div>
         <section id="chart" data-t-label="page.whoWithWho" hidden>
+          <button id="chart-close" type="button" data-t-label="page.closeChart">×</button>
           <div id="tree"></div>
           <div id="key">
             <span><i class="dot run"></i><span data-t="page.legend.run"></span></span

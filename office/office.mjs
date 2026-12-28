@@ -3,6 +3,7 @@ import { headline, safe, show, why } from '../cards.mjs'
 import { NAME, T, fillPage, person, translate } from '../lang/index.mjs'
 import { Actor } from './actors.mjs'
 import { BossScenes } from './boss.mjs'
+import { blocksOf, boxToPage, nearest, toPage as pageOf, toRoom } from './blocks.mjs'
 import { compareStates, doneKey, movesBetween, operationsBetween, talkNews } from './events.mjs'
 import { createFeed } from './feed.mjs'
 import { DEMO_LENGTH, demoState } from './demo.mjs'
@@ -17,6 +18,7 @@ import {
   renderChart,
   renderList,
   say,
+  setBubbleLimit,
   updateBubbles,
 } from './overlay.mjs'
 import {
@@ -48,7 +50,7 @@ import { TONE, factOf, joke, operationText, remarksOf } from './phrases.mjs'
 import { floorView, lastTouchOf, latestFloor, openProblems, peopleOf, phaseOf, placeBodies, tablesOf } from './scene.mjs'
 import { BOSS_LOOK, COURIER_LOOK, looksOf } from './sprites.mjs'
 import { drawRide } from './furniture.mjs'
-import { forget } from './canvas.mjs'
+import { forget, picture } from './canvas.mjs'
 import { animateTower, floorsOf, outside, renderTower, rideTower, setupTower } from './tower.mjs'
 import { bodyBox, drawScene, signBoxes } from './view.mjs'
 
@@ -56,12 +58,14 @@ const $ = id => document.getElementById(id)
 const params = new URLSearchParams(location.search),
   demo = params.has('demo')
 const canvas = $('room'),
-  ctx = canvas.getContext('2d', { alpha: false }),
+  /** La tela della stanza, e quella della metà destra quando lo schermo è stretto. */
+  panes = [canvas, $('room-right')],
+  screens = panes.map(c => c.getContext('2d', { alpha: false })),
   stage = $('stage'),
   scroller = $('scroller'),
   card = $('card')
 canvas.width = WIDTH
-canvas.height = HEIGHT
+panes.forEach(c => (c.height = HEIGHT))
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
 let raw = null,
@@ -84,22 +88,33 @@ let party = 0,
   hovered = null,
   pinned = null,
   seek = false,
-  version = 0,
-  scale = 2
+  version = 0
+/** Schermo stretto, telefono o finestra che sia: si vede il palazzo o una stanza (`inside`), non tutti e due. */
+const narrow = matchMedia('(max-width: 700px), (max-width: 1000px) and (max-height: 480px)')
+let phone = false,
+  inside = true,
+  /** La stanza è scorsa via dallo schermo: è inutile disegnarla. */
+  away = false,
+  towerAt = 0,
+  layout = blocksOf({ width: 0, height: 0 }),
+  /** Dove si disegna: sullo schermo, o a parte se poi la stanza va divisa in due. */
+  ctx = screens[0]
 const seconds = () => performance.now() / 1000
 const stateNow = () => state.now + Date.now() - received
 const scene = () => ({ state, people, bodies, problems, phases })
 
 // ---- dallo stato agli omini
 
-let plan = null // la pianta in uso: coi computer delle build o senza
+let plan = null, // la pianta in uso: coi computer delle build o senza
+  halves = false
 /** `moves` dice chi ha appena cambiato piano (`movesBetween`): chi parte e chi arriva ha il suo scatolone. */
 function apply(next, moves = new Map()) {
   // un piano può diventare quello delle build cambiando le impostazioni: la stanza riparte da capo
   const main = !next.floor || next.floor.main
-  if (main !== plan) {
+  if (main !== plan || layout.split !== halves) {
     plan = main
-    usePlan(main)
+    halves = layout.split
+    usePlan(main, halves)
     actors.clear()
     bodies = []
   }
@@ -597,6 +612,16 @@ const lively = () =>
 function frame() {
   timer = 0
   if (document.hidden) return
+  // qui la stanza non si vede: niente disegni, si tiene aggiornata solo la scheda aperta
+  if (phone && (!inside || away)) {
+    if (state && inside) followCard()
+    if (pinned)
+      timer = setTimeout(() => {
+        timer = 0
+        frame()
+      }, 1000)
+    return
+  }
   const t = seconds()
   // il passo segue la media dei tempi: se il computer è carico e un fotogramma tarda, la camminata non fa un balzo
   pace += (Math.min(0.12, t - last) - pace) * 0.25
@@ -621,6 +646,7 @@ function frame() {
       ctx.fillStyle = 'rgba(8,13,12,.68)'
       ctx.fillRect(0, 0, WIDTH, HEIGHT)
     }
+    if (layout.split) layout.blocks.forEach((b, i) => screens[i].drawImage(ctx.canvas, -b.x, 0))
     if (!broken) showLasting()
     updateBubbles(toPage, view(), performance.now(), headsOnPage)
     followCard()
@@ -657,17 +683,64 @@ function draw(t) {
 // ---- da un piano all'altro
 
 const RIDE = 1.1
+const address = () => `?${params.toString().replace('demo=', 'demo')}`
+/**
+ * Su uno schermo stretto decide se si vede il palazzo o la stanza: lo dice l'indirizzo, così ricaricare e il tasto indietro
+ * funzionano da soli. Senza palazzo c'è solo la stanza. Rende vero se è cambiato, e allora la stanza riparte da capo.
+ */
+function settle() {
+  const now = !phone || !raw?.tower || params.has('floor')
+  document.body.classList.toggle('inside', now)
+  if (now === inside) return false
+  if (now) towerAt = scrollY
+  inside = now
+  away = false
+  hovered = null
+  select(null, true)
+  openChart(false)
+  if (inside) arrive()
+  else {
+    restart()
+    clearBubbles()
+    state = floorView(raw, floorId)
+    refresh()
+  }
+  if (phone) scrollTo(0, inside ? 0 : towerAt)
+  return true
+}
+/** Torna al palazzo; se ci si è entrati da lì è un passo indietro, altrimenti si cambia l'indirizzo. */
+function toTower() {
+  if (history.state?.tower) return history.back()
+  params.delete('floor')
+  history.replaceState(null, '', address())
+  settle()
+}
+$('back').addEventListener('click', toTower)
+addEventListener('popstate', () => {
+  const floor = new URLSearchParams(location.search).get('floor')
+  if (!phone && !floor) return
+  floor ? params.set('floor', floor) : params.delete('floor')
+  const moved = floor && floor !== floorId
+  if (moved) floorId = floor
+  if (!settle() && moved && raw) arrive()
+})
 /** Va a un piano: l'indirizzo lo ricorda, così ricaricando si resta lì. `then` si esegue all'arrivo. */
 function goTo(id, then) {
-  if (!raw || (id === floorId && !ride)) return then?.()
+  if (!raw || (id === floorId && !ride && inside)) return then?.()
   const order = floorsOf(raw.tower).map(f => f.id),
     up = order.indexOf(id) < order.indexOf(floorId)
   floorId = id
   params.set('floor', id)
   params.delete('from')
-  history.replaceState(null, '', `?${params.toString().replace('demo=', 'demo')}`)
+  // entrando dal palazzo si lascia un passo indietro, così il tasto del telefono riporta lì
+  if (inside) history.replaceState(history.state, '', address())
+  else history.pushState({ tower: true }, '', address())
   hovered = null
   select(null, true)
+  if (phone) {
+    if (!settle()) arrive()
+    return then?.()
+  }
   if (calm.matches || !state) {
     arrive()
     then?.()
@@ -738,13 +811,13 @@ function wake() {
 
 const headsOnPage = () => {
   // mentre suona, l'agenda conta più di un volto: i fumetti la lasciano leggere
-  const agenda = { x: AGENDA.x * scale, y: AGENDA.y * scale, w: AGENDA.w * scale, h: AGENDA.h * scale }
+  const agenda = boxToPage(layout, AGENDA)
   return [
-    ...[...actors.values()].map(a => ({ x: (a.x - 7) * scale, y: (a.y - 27) * scale, w: 14 * scale, h: 14 * scale })),
+    ...[...actors.values()].map(a => boxToPage(layout, { x: a.x - 7, y: a.y - 27, w: 14, h: 14 })),
     ...(ringUntil > seconds() ? [agenda, agenda, agenda] : []),
   ]
 }
-const toPage = p => ({ x: p.x * scale, y: p.y * scale })
+const toPage = p => pageOf(layout, p)
 const view = () => ({
   x: scroller.scrollLeft,
   y: scroller.scrollTop,
@@ -760,14 +833,39 @@ function freeView() {
   return { ...v, x: v.x + covered, w: v.w - covered }
 }
 function resize() {
-  const dpr = devicePixelRatio || 1,
-    { clientWidth: w, clientHeight: h } = $('view')
-  // il fattore va di quarto in quarto di pixel dello schermo; sotto una certa misura si scorre invece di rimpicciolire ancora
-  const room = Math.min((w * dpr) / WIDTH, (h * dpr) / HEIGHT),
-    factor = Math.max(Math.ceil(6 * dpr), Math.floor(room * 4)) / 4
-  scale = factor / dpr
-  stage.style.width = canvas.style.width = `${WIDTH * scale}px`
-  stage.style.height = canvas.style.height = `${HEIGHT * scale}px`
+  if (narrow.matches !== phone) {
+    phone = narrow.matches
+    document.body.classList.toggle('phone', phone)
+    // nell'intestazione di una riga l'avviso della Dimostrazione e i collegamenti non ci stanno: scendono subito sotto
+    const extras = document.querySelectorAll('#badge, .quiet, a.only-demo')
+    phone ? $('below').append(...extras) : $('bar').append(extras[0], $('chart-toggle'), ...[...extras].slice(1))
+    $('below').hidden = !phone
+    card.style.transform = ''
+    setBubbleLimit(phone ? 2 : 4)
+    if (!settle() && state) refresh()
+  }
+  // su uno schermo stretto scorre la pagina: conta lo schermo, meno l'intestazione
+  const { clientWidth, clientHeight } = phone ? document.documentElement : $('view')
+  layout = blocksOf({
+    width: clientWidth,
+    height: clientHeight - (phone ? $('bar').offsetHeight : 0),
+    dpr: devicePixelRatio || 1,
+    phone,
+  })
+  const { split, blocks } = layout
+  if (raw?.tower) renderCalls()
+  if (split !== !panes[1].hidden) {
+    panes[1].hidden = !split
+    ctx = split ? picture(WIDTH, HEIGHT).getContext('2d') : screens[0]
+    // cambia anche la pianta: la stanza riparte da capo, senza aspettare il prossimo dato
+    if (inside && raw && state) arrive()
+  }
+  stage.style.width = `${layout.width}px`
+  stage.style.height = `${layout.height}px`
+  blocks.forEach(({ w, left, top, scale }, i) => {
+    if (panes[i].width !== w) panes[i].width = w
+    Object.assign(panes[i].style, { width: `${w * scale}px`, height: `${HEIGHT * scale}px`, left: `${left}px`, top: `${top}px` })
+  })
   wake()
 }
 
@@ -826,7 +924,7 @@ function select(id, pin = false, from = false) {
   seek = from && !!id
   if (pin) {
     pinned = id
-    shown = null
+    cardTime = -Infinity // la scheda si apre e si chiude al primo giro, senza aspettare il prossimo aggiornamento
   } else hovered = id
   markChart(pinned ?? hovered)
   wake()
@@ -847,34 +945,50 @@ function followCard() {
     card.hidden = false
     shown = id
   }
-  const box = id && !card.hidden && boxOf(id)
-  if (box) placeCard(card, { x: box.x * scale, y: box.y * scale, w: box.w * scale, h: box.h * scale }, freeView())
+  // su uno schermo stretto la scheda sta in basso, a tutta larghezza
+  const box = id && !phone && !card.hidden && boxOf(id)
+  if (box) placeCard(card, boxToPage(layout, box), freeView())
 }
 const point = e => {
-  const r = canvas.getBoundingClientRect()
-  return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]
+  const r = e.target.getBoundingClientRect()
+  return toRoom(layout, panes.indexOf(e.target), e.clientX - r.left, e.clientY - r.top)
 }
-canvas.addEventListener('pointermove', e => {
-  if (!state || e.pointerType === 'touch') return
-  const id = hit(...point(e))
-  canvas.style.cursor = id ? 'pointer' : ''
-  const phase = phases.find(p => p.id === id),
-    hint = phase ? phaseLabel(phase) : ''
-  if (canvas.title !== hint) canvas.title = hint
-  if (id !== hovered) select(id)
-})
-canvas.addEventListener('pointerleave', () => {
-  if (hovered) select(null)
-})
-canvas.addEventListener('click', e => {
-  if (state) {
-    const id = hit(...point(e))
-    hovered = null
-    select(id === pinned ? null : id, true)
-  }
-})
+/** Col dito si prende anche quello che sta lì accanto. */
+const touched = p =>
+  hit(p.x, p.y) ??
+  (phone
+    ? nearest(
+        [
+          ...bodies.map(b => ({ id: `person:${b.person}`, box: actors.has(b.id) && bodyBox(actors.get(b.id)) })).filter(o => o.box),
+          ...targets(),
+        ],
+        p,
+      )
+    : null)
+for (const pane of panes) {
+  pane.addEventListener('pointermove', e => {
+    if (!state || e.pointerType === 'touch') return
+    const { x, y } = point(e),
+      id = hit(x, y)
+    pane.style.cursor = id ? 'pointer' : ''
+    const phase = phases.find(p => p.id === id),
+      hint = phase ? phaseLabel(phase) : ''
+    if (pane.title !== hint) pane.title = hint
+    if (id !== hovered) select(id)
+  })
+  pane.addEventListener('pointerleave', () => {
+    if (hovered) select(null)
+  })
+  pane.addEventListener('click', e => {
+    if (state) {
+      const id = touched(point(e))
+      hovered = null
+      select(id === pinned ? null : id, true)
+    }
+  })
+}
 document.addEventListener('pointerdown', e => {
-  if (pinned && !e.target.closest('#card, #room, [data-id]')) select(null, true)
+  if (pinned && !e.target.closest('#card, #stage canvas, [data-id]')) select(null, true)
 })
 /** Lo schema si apre col suo pulsante; all'apertura della pagina è chiuso. */
 function openChart(on) {
@@ -889,9 +1003,12 @@ document.addEventListener('keydown', e => {
   select(null, true)
 })
 $('close').addEventListener('click', () => select(null, true))
+$('chart-close').addEventListener('click', () => openChart(false))
 for (const area of [$('tree'), $('list')]) {
   const idOf = e => e.target.closest('[data-id]')?.dataset.id ?? null
-  area.addEventListener('pointerover', e => select(idOf(e), false, true))
+  area.addEventListener('pointerover', e => {
+    if (e.pointerType !== 'touch') select(idOf(e), false, true)
+  })
   area.addEventListener('pointerleave', () => select(null))
   area.addEventListener('focusin', e => {
     if (e.target.matches(':focus-visible')) select(idOf(e), false, true)
@@ -918,6 +1035,8 @@ function heading() {
         ? ''
         : ` · <span class="warn">${T.page.registry[raw.registry] ?? ''}</span>`
   if (!f) return `<h1>${top.counts}</h1><p>${top.note}${note}</p>`
+  if (!inside)
+    return `<h1>${T.tower.title}</h1><p>${T.page.atWork(raw.tower.floors.reduce((n, x) => n + outside(x).working, 0))} · ${top.note}</p>`
   if (f.alone) return `<h1>${safe(f.name)}</h1><p>${top.note}${note}</p>`
   const o = outside(f)
   return `<h1>${safe(f.name)}</h1><p>${f.main ? `${top.counts} · ` : f.project ? `${safe(f.project)} · ` : ''}${f.settled ? T.page.vacant : T.page.atWork(o.working)} · ${top.note}</p>`
@@ -935,6 +1054,8 @@ function renderCalls() {
       )
       .join('') + (calls.length > 3 ? `<span>${T.page.moreCalls(calls.length - 3)}</span>` : ''),
   )
+  // sul telefono stanno in fondo allo schermo: quello che c'è sotto deve potersi leggere
+  if (phone) document.body.style.setProperty('--calls', `${getComputedStyle($('calls')).position === 'fixed' ? $('calls').offsetHeight : 0}px`)
 }
 $('calls').addEventListener('click', e => {
   const b = e.target.closest('button')
@@ -947,12 +1068,14 @@ $('calls').addEventListener('click', e => {
 /** Che cosa non va, in poche parole: nessuna risposta, o una che non si legge. */
 const trouble = () => (unusable ? T.page.unreadable : T.page.silent)
 function refresh() {
-  show(
-    'top',
+  const top =
     state
       ? heading()
-      : `<h1>${T.page.office}</h1><p${broken ? ' class="warn"' : ''}>${broken ? `${trouble()}. ${T.page.retry}` : T.page.loading}</p>`,
-  )
+      : `<h1>${T.page.office}</h1><p${broken ? ' class="warn"' : ''}>${broken ? `${trouble()}. ${T.page.retry}` : T.page.loading}</p>`
+  // su uno schermo stretto in cima resta solo il titolo, il resto scende di una riga
+  const cut = phone ? top.indexOf('<p') : top.length
+  show('top', top.slice(0, cut))
+  show('note', top.slice(cut))
   $('lost').hidden = !broken
   if (broken) {
     $('lost-why').textContent = trouble()
@@ -1023,6 +1146,11 @@ async function showState(next) {
     const known = id => floorsOf(next.tower).some(f => f.id === id)
     const id = known(floorId) ? floorId : latestFloor(next.tower)
     if (id !== floorId) {
+      // la conversazione che si guardava si è chiusa: sul telefono si torna al palazzo
+      if (phone && params.has('floor')) {
+        params.delete('floor')
+        history.replaceState(null, '', address())
+      }
       floorId = id
       if (state) restart()
     }
@@ -1033,10 +1161,12 @@ async function showState(next) {
     $('tower').hidden = !next.tower
     resize()
   }
-  if (!ride) {
+  if (phone) settle()
+  if (!inside) state = floorView(next, floorId)
+  else if (!ride) {
     apply(floorView(next, floorId), moves)
     // un dato che non si riesce a disegnare si scopre qui, non a metà di un fotogramma
-    draw(seconds())
+    if (!phone || !away) draw(seconds())
   }
   stage.classList.add('ready')
   wake()
@@ -1057,7 +1187,7 @@ function lost(error, good, arrived) {
     raw = good && translate(good)
     received = shownAt
     restart()
-    if (raw) apply(floorView(raw, floorId))
+    if (raw) inside ? apply(floorView(raw, floorId)) : (state = floorView(raw, floorId))
   }
   wake()
   refresh()
@@ -1103,6 +1233,12 @@ document.addEventListener('visibilitychange', () => {
   wake()
 })
 setupTower(id => goTo(id))
+new IntersectionObserver(([e]) => {
+  if (away === !e.isIntersecting) return
+  away = !e.isIntersecting
+  last = seconds()
+  wake()
+}).observe(stage)
 resize()
 setInterval(() => {
   if (!calm.matches) animateTower()

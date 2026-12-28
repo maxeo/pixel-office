@@ -47,6 +47,19 @@ export function initials(name) {
     words.length > 1 ? words[0][0] + words[1][0] : caps?.length > 1 ? caps.slice(0, 2).join('') : name.slice(0, 2)
   ).toUpperCase()
 }
+/** Chi lavora, chi aspetta e chi è fermo, per nome: su uno schermo stretto sta sotto ogni piano. */
+export function crewHtml(floor) {
+  const line = (cls, word, ...s) => {
+    const who = floor.people.filter(p => s.includes(p.status)).map(p => p.short)
+    return who.length ? `<span class="${cls}">${safe(word)}: <b>${safe(who.join(', '))}</b></span>` : ''
+  }
+  return (
+    line('asks', T.tower.crew.asks(person), 'asks') +
+      line('bad', T.tower.crew.error, 'error') +
+      line('ok', T.tower.crew.works, 'works') +
+      line('warn', T.tower.crew.waits, 'waits', 'agents', 'queued') || `<span>${T.tower.crew.nobody}</span>`
+  )
+}
 const ago = ms => {
   const m = Math.floor(ms / 60000)
   return m < 1
@@ -129,7 +142,7 @@ export function renderTower(tower, current, now) {
           f.project !== floors[i - 1]?.project
             ? `<li class="project"><i style="--tint:${tintOf(f.project).rug[1]}" aria-hidden="true">${safe(initials(f.project))}</i>${safe(f.project)}</li>`
             : ''
-        return `${head}<li><button type="button" class="floor ${o.light}" data-floor="${safe(f.id)}"${f.id === current ? ' aria-current="true"' : ''}><canvas width="${WIDTH}" height="${HEIGHT}" aria-hidden="true"></canvas><span class="plate"><b>${safe(f.name)}</b>${alarm.on ? `<i class="clock${alarm.bad ? ' late' : ''}" aria-hidden="true"></i>` : ''}<small>${f.people.length > 1 ? `${T.tower.agents(f.people.length)} · ` : ''}${f.pullCount ? `${+f.pullCount} PR · ` : ''}${o.working ? T.tower.atWork : o.waiting ? T.tower.onHold : ago(now - f.at)}</small></span>${o.asks.length ? '<span class="sign asks" aria-hidden="true">?</span>' : o.errors ? '<span class="sign bad" aria-hidden="true">!</span>' : ''}<span class="sr">${safe(alarm.on ? `${words}, ${T.tower.tasksOn(alarm.on)}` : words)}</span></button></li>`
+        return `${head}<li><button type="button" class="floor ${o.light}" data-floor="${safe(f.id)}"${f.id === current ? ' aria-current="true"' : ''}><canvas width="${WIDTH}" height="${HEIGHT}" aria-hidden="true"></canvas><span class="plate"><b>${safe(f.name)}</b>${alarm.on ? `<i class="clock${alarm.bad ? ' late' : ''}" aria-hidden="true"></i>` : ''}<small>${f.people.length > 1 ? `${T.tower.agents(f.people.length)} · ` : ''}${f.pullCount ? `${+f.pullCount} PR · ` : ''}${o.working ? T.tower.atWork : o.waiting ? T.tower.onHold : ago(now - f.at)}</small></span><span class="crew">${crewHtml(f)}</span>${o.asks.length ? '<span class="sign asks" aria-hidden="true">?</span>' : o.errors ? '<span class="sign bad" aria-hidden="true">!</span>' : ''}<span class="sr">${safe(alarm.on ? `${words}, ${T.tower.tasksOn(alarm.on)}` : words)}</span></button></li>`
       })
       .join(''),
   )
@@ -147,7 +160,10 @@ export function renderTower(tower, current, now) {
   follow()
   describe()
 }
+/** Su uno schermo stretto si vede il palazzo o la stanza, non tutti e due. */
+const visible = () => !!$('tower').offsetParent
 function paint() {
+  if (!visible()) return
   for (const b of $('floors').querySelectorAll('.floor')) {
     const f = floorsOf(latest.tower).find(f => f.id === b.dataset.floor)
     if (f) drawFloor(b.querySelector('canvas').getContext('2d'), f, latest.now, tick)
@@ -155,7 +171,7 @@ function paint() {
 }
 /** Le sagome si muovono piano, e solo se il palazzo si vede. */
 export function animateTower() {
-  if (!latest || $('tower').hidden || document.hidden) return
+  if (!latest || document.hidden || !visible()) return
   tick++
   paint()
 }
@@ -170,7 +186,7 @@ function follow() {
     if (row) el.style.transform = `translateY(${row.offsetTop}px)`
   }
   // all'apertura della pagina si porta in vista il piano che si guarda
-  if (!shown) {
+  if (!shown && visible()) {
     shown = true
     at(latest.current)?.scrollIntoView({ block: 'nearest' })
   }
@@ -183,7 +199,7 @@ export function rideTower({ person, from, to }) {
     // il piano di prima può essersi appena chiuso: allora sale da terra
     start = row(from.id)?.offsetTop ?? $('floors').offsetHeight - 40,
     el = $('tower-mover')
-  if (!end || $('tower').hidden) return
+  if (!end || !visible()) return
   const ctx = el.getContext('2d')
   ctx.clearRect(0, 0, el.width, el.height)
   ctx.drawImage(sprite(looksOf(to.people).get(person.id), { pose: 'box', dir: 'down', frame: 0 }), 0, 0)

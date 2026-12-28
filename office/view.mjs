@@ -13,6 +13,7 @@ import {
   SHEETS,
   WALL,
   WIDTH,
+  halved,
   phaseBox,
   phoneAt,
   tableOf,
@@ -67,7 +68,7 @@ function background(date, computers, plain) {
       },
     ]),
   )
-  const key = `${date.getHours()}:${date.getMinutes()}|${plain}|${JSON.stringify(signs)}`
+  const key = `${date.getHours()}:${date.getMinutes()}|${plain}|${halved}|${JSON.stringify(signs)}`
   if (key !== roomKey) {
     roomKey = key
     room = picture(WIDTH, HEIGHT, c => paintRoom(c, date, signs, plain && tintOf(plain)))

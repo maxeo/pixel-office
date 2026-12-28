@@ -316,7 +316,11 @@ export function placeCard(card, target, bounds) {
 
 const bubbles = [],
   waiting = []
-const LIMIT = 4
+let limit = 4
+/** Quanti fumetti insieme: su uno schermo stretto coprirebbero la stanza. */
+export const setBubbleLimit = n => {
+  limit = n
+}
 /**
  * `anchor` dà la punta in pixel della tela; `key` evita due fumetti della stessa persona; con `keep` il fumetto resta finché
  * risponde vero.
@@ -340,7 +344,7 @@ export function updateBubbles(toPage, bounds, now, heads) {
       bubbles[i].el.remove()
       bubbles.splice(i, 1)
     }
-  for (let i = 0; i < waiting.length && bubbles.filter(b => !b.keep).length < LIMIT; i++) {
+  for (let i = 0; i < waiting.length && bubbles.filter(b => !b.keep).length < limit; i++) {
     const b = waiting[i]
     if (bubbles.some(x => x.key === b.key)) continue
     waiting.splice(i--, 1)
@@ -449,7 +453,8 @@ export function renderList(scene) {
       ? document.activeElement.dataset.id
       : null
   const low = t => t[0].toLowerCase() + t.slice(1)
-  const item = (id, text) => `<li><button type="button" data-id="${safe(id)}">${safe(text)}</button></li>`
+  const item = (id, text, name = '') =>
+    `<li><button type="button" data-id="${safe(id)}">${name && `<b>${safe(name)}</b>`}${safe(text)}</button></li>`
   const part = (title, items) => `<h2>${title}</h2><ul>${items.join('') || `<li>${T.list.nothing}</li>`}</ul>`
   const percent = b => (b.task?.item.percent != null ? `, ${b.task.item.percent}% ${b.task.item.unit}` : '')
   write(
@@ -460,7 +465,8 @@ export function renderList(scene) {
         const mine = bodies.filter(b => b.person === p.id)
         return item(
           `person:${p.id}`,
-          `${p.name}${p.role === 'helper' ? `, ${low(roleText(p, people))}` : ''}: ${mine.map(b => workText(state, p, b.work).toLowerCase() + percent(b)).join('; ')}${problems.has(`person:${p.id}`) ? T.list.openError : ''}`,
+          `${p.role === 'helper' ? `, ${low(roleText(p, people))}` : ''}: ${mine.map(b => low(workText(state, p, b.work, people)) + percent(b)).join('; ')}${problems.has(`person:${p.id}`) ? T.list.openError : ''}`,
+          p.name,
         )
       }),
     ) +
