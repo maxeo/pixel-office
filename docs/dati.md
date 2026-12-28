@@ -51,6 +51,14 @@ L'attesa finisce quando T3 toglie il lavoro dall'elenco o chiude il compito; al 
 
 **Chi si trasferisce.** Il registro non dice mai che un agente è passato a un'altra conversazione: un messaggio arrivato da lì non basta, e la pagina non indovina. Lo dice solo la voce `moved` di `settings.json`. Non si legge nessun campo nuovo: di ogni codice scritto lì si chiedono titolo, tipo di legame e conversazione di origine, per sapere se esiste e da dove arriva. Lo stato e le attese restano quelli di T3 Code.
 
+**Piani nati da altri.** Un fork di T3 Code è una conversazione con `relationshipToParent` uguale a `fork`. Si leggono:
+
+- *da dove è nato*: `parentThreadId`, la conversazione d'origine; se è chiusa se ne chiedono titolo e legame, per scriverne il nome. Si risale fino alla prima (`rootThreadId`), che dà il colore ai piani della famiglia. Gli agenti di un fork nel registro hanno la radice della prima conversazione: la pagina li mette dove sta chi li ha chiamati;
+- *se è una chat laterale* (`sideChat`): nel registro è un fork, ma T3 Code non la mostra fra le conversazioni, e nemmeno la pagina;
+- *se si è riunito*: le righe `merge_back` di `context_transfers`, solo fra un fork e la conversazione da cui è nato. Di ognuna escono codice, stato (`status`) e ora dell'ultimo cambio (`updated_at`). Una riunione chiesta è *in attesa*; T3 Code la dice *consegnata* (`consumed`) quando l'origine comincia un turno nuovo. Quelle con un errore si saltano: si guarda solo se l'errore c'è, mai che cosa dice.
+
+T3 Code non dice se un fork va avanti per conto suo: la pagina non lo dice nemmeno lei. Una riunione non chiude il fork: il suo piano resta finché la conversazione è aperta. Se la tabella delle riunioni manca o è diversa, tutto il resto funziona. Ogni fork aperto costa una richiesta con indice ogni 8 secondi.
+
 Un messaggio conta come scritto dalla persona solo se il registro lo dice. Notifiche, automazioni e messaggi fra agenti no.
 
 ## Build

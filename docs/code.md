@@ -28,7 +28,7 @@ In the `office/` folder:
 | `scene.mjs` | from the state to who is where, doing what |
 | `feed.mjs` | the round of the data, which goes on even after an error |
 | `events.mjs` | what changed between two states |
-| `boss.mjs` | the scenes between the boss, the agents and the courier |
+| `boss.mjs` | the scenes between the boss, the agents, the courier and whoever leads a floor born from another |
 | `actors.mjs`, `path.mjs` | walks, poses and routes |
 | `plan.mjs` | the floor plan: sizes, furniture, places, passages |
 | `view.mjs` | one frame: what goes in front and what behind |
@@ -37,7 +37,7 @@ In the `office/` folder:
 | `canvas.mjs` | the drawings kept aside: where they live and when they are redone |
 | `overlay.mjs`, `bubbles.mjs`, `phrases.mjs` | cards, bubbles and list; the words |
 | `schedule.mjs` | the automations in words |
-| `tower.mjs` | the tower |
+| `tower.mjs` | the tower: order of the floors, ladders, rides in the lift |
 | `demo.mjs` | the made-up data of the demo |
 
 The road of a piece of data: `collector.mjs` → `/state.json` → `translate` (from codes to words) → `floorView` (one floor) → `placeBodies` (a place for everyone) → `drawScene`.

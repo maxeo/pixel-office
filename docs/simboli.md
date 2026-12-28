@@ -26,6 +26,8 @@ La stanza è divisa in due metà, una sotto l'altra, e più in basso c'è l'elen
 | «!» rosso | un errore ancora aperto |
 | Percentuale sopra la testa | avanzamento della build; «…» se non si sa |
 | Foglietto che vola | un messaggio fra due agenti |
+| Omino coi capelli grigi che esce dalla fotocopiatrice | dalla conversazione è nato un fork: il secondo direttore va ad aprire il piano nuovo, di cui porta il nome |
+| Cartellina ambra in mano | un piano nato da un altro si riunisce: chi lo guida la porta giù, la consegna e torna su |
 | Scatolone in mano | si trasferisce a un altro piano, con gli agenti che ha chiamato; la scheda dice da dove arriva |
 
 L'icona accanto alla testa dice che cosa sta facendo:
@@ -104,6 +106,17 @@ Un piano per ogni conversazione aperta, raccolti per progetto. Il clic porta a q
 | Luna | conversazione rimandata |
 | Orologino accanto al nome | ha automazioni accese; rosso se una è andata male |
 | Omino con la corona | l'ultimo piano a cui hai scritto |
+| Scaletta di legno | il piano in alto è nato da quello in basso (un fork di T3 Code) |
+| Stesso colore, più chiaro | piani della stessa famiglia; più chiaro a ogni passo |
 | Omino con lo scatolone nel vano dell'ascensore | un agente si sta trasferendo da un piano all'altro |
+| Omino con un foglio o una cartellina nel vano | va ad aprire un piano nuovo; o si riunisce al piano d'origine |
 | «?» giallo, «!» rosso | qualcuno ti aspetta; qualcuno è fermo per un errore |
 | Portineria | automazioni senza una conversazione aperta |
+
+### Piani nati da altri
+
+![Tre piani nati da un altro, con le scalette](images/scalette.png)
+
+Quando da una conversazione se ne apre un'altra con un fork, i due piani stanno vicini, uniti da una scaletta. Se ne nascono più di uno la scaletta è la stessa, e ha una sporgenza a ogni piano a cui porta; quelli che attraversa senza sporgenza non c'entrano. Chi è nato da un piano nato da un altro ha la sua scaletta, un po' più a destra.
+
+La scheda di chi guida il piano dice «Nato dal piano…» e, dopo una riunione, «Riunito al piano…» e da quanto. Finché la riunione è in attesa lo dice a parole: la cartellina si consegna solo quando T3 Code la dà per consegnata. Dopo, la scaletta sparisce e il piano resta finché la conversazione è aperta. Se il piano d'origine è chiuso la scaletta non c'è, ma resta scritto da dove arriva.

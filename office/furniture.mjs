@@ -128,14 +128,14 @@ function windowAt(ctx, x, y, w, h, hour) {
   box(ctx, x - 1, y + h - 1, w + 2, 1, C.metalDark)
 }
 
-/** Lo stesso colore, più chiaro: il piano nato da un altro. */
-const lighter = c =>
-  '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.78 + 255 * 0.22).toString(16).padStart(2, '0')).join('')
-/** I colori di un piano: i suoi, o quelli del piano da cui è nato, schiariti. */
-export function tintOfFloor(floor) {
-  if (!floor.fork) return tintOf(floor.id)
-  const { floor: ground, wall, rug } = tintOf(floor.fork.from)
-  return { floor: ground, wall: wall.map(lighter), rug: rug.map(lighter) }
+/** I colori di un piano: i suoi, o quelli della conversazione da cui discende, più chiari a ogni passo. */
+export function tintOfFloor({ id, fork }) {
+  if (!fork) return tintOf(id)
+  const { floor, wall, rug } = tintOf(fork.seed),
+    keep = 1 - 0.2 * Math.min(3, fork.depth)
+  const lighter = c =>
+    `#${[1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * keep + 255 * (1 - keep)).toString(16).padStart(2, '0')).join('')}`
+  return { floor, wall: wall.map(lighter), rug: rug.map(lighter) }
 }
 /** Pavimento, parete e tappeto degli altri piani: ognuno ha i suoi, scelti dal suo codice. */
 const TINTS = [

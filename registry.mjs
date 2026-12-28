@@ -146,13 +146,64 @@ function eventsOf(t, agents) {
 const awaitingOf = t => (t.authored && (t.answered ? !t.answered.completed && t.live : t.live) ? time(t.authored.created) : null)
 
 /**
+ * La conversazione di un agente, risalendo da chi l'ha chiamato. Per gli agenti di un fork il registro scrive la radice della
+ * prima conversazione: servono a lui, e stanno sul suo piano.
+ */
+function rootOf(t, { byId, places = {} }) {
+  const seen = new Set()
+  let at = t
+  while (at?.relation === 'subagent' && !seen.has(at.id)) {
+    seen.add(at.id)
+    at = byId.get(at.parent) ?? places[at.parent]
+  }
+  return at && at.relation !== 'subagent' ? at.id : t.root
+}
+const rooted = raw => {
+  const byId = new Map(raw.threads.map(t => [t.id, t])),
+    whole = { ...raw, byId }
+  return { ...whole, threads: raw.threads.map(t => (t.relation === 'subagent' ? { ...t, root: rootOf(t, whole) } : { ...t, root: t.id })) }
+}
+/**
+ * Da dove è nato un fork e com'è finita la riunione, se c'è: `merged` quando il registro la dice consegnata, `merging` finché
+ * aspetta. `seed` è la prima conversazione della famiglia e `depth` quanti passi la separano: danno il colore del piano.
+ */
+function forkOf(t, raw, floorName) {
+  if (t.relation !== 'fork' || !t.parent) return null
+  const find = id => raw.byId.get(id) ?? raw.places?.[id],
+    parent = find(t.parent),
+    from = parent ? rootOf(parent, raw) : t.parent,
+    seen = new Set([t.id])
+  let seed = from,
+    depth = 1
+  for (let at = find(from); at?.relation === 'fork' && at.parent && !seen.has(at.id); at = find(seed)) {
+    seen.add(at.id)
+    const up = find(at.parent)
+    seed = up ? rootOf(up, raw) : at.parent
+    depth++
+  }
+  const merges = t.merges ?? [],
+    done = merges.find(m => m.status === 'consumed'),
+    open = merges.find(m => ['pending', 'resolved_native', 'resolved_portable'].includes(m.status)),
+    origin = find(from)
+  return {
+    from,
+    name: origin ? floorName(from, origin.title) : '',
+    seed,
+    depth,
+    merged: done ? { id: done.id, at: time(done.updated) } : null,
+    merging: open ? time(open.updated) : null,
+  }
+}
+
+/**
  * Chi si è trasferito in un'altra conversazione, dalle impostazioni (`moved`: agente → conversazione): cambia piano, e con lui
  * gli agenti che ha chiamato. In `caller` resta chi gli ha dato il compito, che continua ad aspettarlo da dov'è.
  * Si va solo da un agente a una conversazione: due voci non possono rincorrersi. Quelle che non portano da nessuna parte
  * finiscono in `strays`; una appena scritta, che il registro non ha ancora cercato, aspetta il giro dopo.
  */
-export function relocate(raw, moved = {}) {
-  const places = raw.places ?? {},
+export function relocate(rows, moved = {}) {
+  const raw = rooted(rows),
+    places = raw.places ?? {},
     all = new Map(raw.threads.map(t => [t.id, t])),
     goes = new Map(),
     strays = []
@@ -161,7 +212,7 @@ export function relocate(raw, moved = {}) {
       where = places[to]
     if (who === undefined || where === undefined) continue
     if (who?.relation !== 'subagent' || !where || where.relation === 'subagent') strays.push(shortId(id))
-    else if (who.root !== to) goes.set(id, to)
+    else if (rootOf(who, raw) !== to) goes.set(id, to)
   }
   const moverOf = t => {
     const seen = new Set()
@@ -303,6 +354,7 @@ export function buildFloors(rows, { settings = {}, team = [], branches = new Map
         // le cartelle di chi si è trasferito: qui non fanno più comparire nessuno, se non ci gira una build
         away: main ? raw.threads.filter(t => t.home === root.id).flatMap(t => known.get(t.id)?.copies ?? []) : [],
         created: time(root.created),
+        fork: forkOf(root, raw, floorName),
         at: Math.max(...people.map(p => p.last)),
         snoozed: (time(root.snoozed) ?? 0) > now,
         settled: false,

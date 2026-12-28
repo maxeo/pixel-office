@@ -28,7 +28,7 @@ Nella cartella `office/`:
 | `scene.mjs` | dallo stato a chi sta dove e che cosa fa |
 | `feed.mjs` | il giro dei dati, che riparte anche dopo un errore |
 | `events.mjs` | che cosa è cambiato fra due stati |
-| `boss.mjs` | le scene fra il capo, gli agenti e il fattorino |
+| `boss.mjs` | le scene fra il capo, gli agenti, il fattorino e chi guida un piano nato da un altro |
 | `actors.mjs`, `path.mjs` | camminate, pose e percorsi |
 | `plan.mjs` | la pianta: misure, mobili, posti, passaggi |
 | `view.mjs` | un fotogramma: che cosa va davanti e che cosa dietro |
@@ -37,7 +37,7 @@ Nella cartella `office/`:
 | `canvas.mjs` | i disegni tenuti da parte: dove stanno e quando si rifanno |
 | `overlay.mjs`, `bubbles.mjs`, `phrases.mjs` | schede, fumetti ed elenco; le parole |
 | `schedule.mjs` | le automazioni a parole |
-| `tower.mjs` | il palazzo |
+| `tower.mjs` | il palazzo: ordine dei piani, scalette, corse in ascensore |
 | `demo.mjs` | i dati finti della Dimostrazione |
 
 La strada di un dato: `collector.mjs` → `/state.json` → `translate` (dai codici alle parole) → `floorView` (un piano) → `placeBodies` (un posto a ognuno) → `drawScene`.

@@ -26,6 +26,8 @@ The room is split into two halves, one below the other, and further down there i
 | Red "!" | an error still open |
 | Percentage above the head | progress of the build; "…" if not known |
 | Flying sheet of paper | a message between two agents |
+| Grey-haired person coming out of the photocopier | a fork was born from the conversation: the second director goes to open the new floor, and carries its name |
+| Amber folder in the hands | a floor born from another merges back: its leader takes the folder down, hands it over and goes back up |
 | Cardboard box in the hands | is moving to another floor, with the agents it called; the card says where it comes from |
 
 The icon next to the head says what the agent is doing:
@@ -104,6 +106,17 @@ One floor for every open conversation, grouped by project. A click takes you to 
 | Moon | snoozed conversation |
 | Small clock next to the name | has automations on; red if one went badly |
 | Person with a crown | the last floor you wrote to |
+| Wooden ladder | the floor above was born from the one below (a T3 Code fork) |
+| Same colour, lighter | floors of the same family; lighter at every step |
 | Person with a box in the lift shaft | an agent is moving from one floor to another |
+| Person with a sheet or a folder in the shaft | is going to open a new floor; or is merging back into the original one |
 | Yellow "?", red "!" | someone is waiting for you; someone is stopped by an error |
 | Front desk | automations without an open conversation |
+
+### Floors born from others
+
+![Three floors born from another one, with their ladders](images/ladders.png)
+
+When a conversation is forked into another one, the two floors stay close together, joined by a ladder. If more than one is born they share the same ladder, which has a landing at every floor it leads to; the floors it passes without a landing have nothing to do with it. A floor born from a floor born from another has its own ladder, a little further right.
+
+The card of whoever leads the floor says "Born from the floor…" and, after a merge, "Merged back into the floor…" and how long ago. While the merge is pending the card says so in words: the folder is handed over only when T3 Code counts it as delivered. Afterwards the ladder disappears and the floor stays as long as the conversation is open. If the original floor is closed there is no ladder, but the page still says where the floor comes from.

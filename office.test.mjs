@@ -28,19 +28,20 @@ import {
 import { findPath } from './office/path.mjs'
 import { floorView, latestFloor, openProblems, peopleOf, placeBodies } from './office/scene.mjs'
 import { CUT, blocksOf, boxToPage, nearest, toPage, toRoom } from './office/blocks.mjs'
-import { compareStates, movesBetween, operationsBetween, talkNews } from './office/events.mjs'
+import { compareStates, forksBetween, mergesBetween, movesBetween, operationsBetween, talkNews } from './office/events.mjs'
 import { BossScenes, variantOf } from './office/boss.mjs'
 import { Actor } from './office/actors.mjs'
-import { crewHtml } from './office/tower.mjs'
+import { crewHtml, floorsOf, laddersOf } from './office/tower.mjs'
 import { chipOf, contrast, paint } from './office/sprites.mjs'
 import { drawLimits, isOver, paceOf, timeLeft, worstPace } from './office/furniture.mjs'
 import { alarmOf, hourText, leftText, scheduleText, whenText } from './office/schedule.mjs'
 import { signBoxes } from './office/view.mjs'
 import { T, setLanguage, translate } from './lang/index.mjs'
-import { cardOf, phaseLabel, renderChart, renderList } from './office/overlay.mjs'
+import { cardOf, forkLines, phaseLabel, renderChart, renderList } from './office/overlay.mjs'
 import { renderTower } from './office/tower.mjs'
 import { looksOf } from './office/sprites.mjs'
 import * as cards from './cards.mjs'
+import { tintOf, tintOfFloor } from './office/furniture.mjs'
 import { placeBubbles } from './office/bubbles.mjs'
 import { DEMO_LENGTH, demoState } from './office/demo.mjs'
 
@@ -1318,4 +1319,167 @@ test('sotto ogni piano, sul telefono: chi lavora, chi aspetta e chi vuole una ri
   assert.deepEqual(html.match(/class="(\w+)"/g), ['class="asks"', 'class="ok"', 'class="warn"'])
   assert.ok(html.includes('&lt;b&gt;Due') && !html.includes('Quattro'))
   assert.ok(crewHtml({ people: [who('Quattro', 'done')] }).includes('Nessuno'))
+})
+
+// ---- piani nati da un altro
+
+const branch = (id, created, from, more) => ({
+  id,
+  project: 'p',
+  projectAt: 1,
+  created,
+  people: [],
+  fork: from && { from, name: from, seed: 'a', depth: 1, merged: null, merging: null, ...more },
+})
+
+test('i piani nati da un altro stanno sopra al loro, e le scalette non si toccano', () => {
+  const order = floors => floorsOf({ floors }).map(f => f.id)
+  // a → b → d, a → c → e, a → f; x è di un'altra famiglia, nata in mezzo
+  const all = [branch('a', 1), branch('b', 2, 'a'), branch('x', 3), branch('c', 4, 'a'), branch('d', 5, 'b', { depth: 2 }), branch('e', 6, 'c', { depth: 2 }), branch('f', 7, 'a')]
+  assert.deepEqual(order(all), ['x', 'f', 'e', 'c', 'd', 'b', 'a'])
+  const floors = floorsOf({ floors: all }),
+    ladders = laddersOf(floors),
+    names = l => [floors[l.bottom].id, l.stops.map(i => floors[i].id).join(''), l.lane]
+  assert.deepEqual(ladders.map(names), [['c', 'e', 1], ['b', 'd', 1], ['a', 'fcb', 0]])
+  // due sulla stessa corsia non hanno mai un piano in comune
+  for (const p of ladders) for (const q of ladders) if (p !== q && p.lane === q.lane) assert.ok(p.bottom <= q.top || q.bottom <= p.top)
+  // chi si è riunito non ha più la sporgenza, ma resta al suo posto
+  const merged = all.map(f => (f.id === 'c' ? { ...f, fork: { ...f.fork, merged: { id: 'm', at: 8 } } } : f))
+  assert.deepEqual(order(merged), order(all))
+  assert.deepEqual(laddersOf(floorsOf({ floors: merged })).map(l => l.stops.length), [1, 1, 2])
+  // origine chiusa: niente scaletta, e i suoi restano vicini
+  const closed = all.filter(f => f.id !== 'a')
+  assert.deepEqual(order(closed), ['x', 'f', 'e', 'c', 'd', 'b'])
+  assert.deepEqual(laddersOf(floorsOf({ floors: closed })).map(l => l.lane), [0, 0])
+  // in un altro progetto resta con quel progetto, senza scaletta che attraversi il palazzo
+  const far = [branch('a', 1), { ...branch('b', 2, 'a'), project: 'q', projectAt: 2 }]
+  assert.deepEqual([order(far), laddersOf(floorsOf({ floors: far }))], [['b', 'a'], []])
+  // un giro impossibile nei dati non blocca niente
+  assert.doesNotThrow(() => order([branch('g', 1, 'g')]))
+})
+
+test('il piano nato ha il colore della famiglia, più chiaro a ogni passo', () => {
+  const light = f => tintOfFloor(f).wall.reduce((n, c) => n + parseInt(c.slice(1, 3), 16) + parseInt(c.slice(3, 5), 16) + parseInt(c.slice(5), 16), 0)
+  const [a, b, d] = [branch('a', 1), branch('b', 2, 'a'), branch('d', 3, 'b', { depth: 2 })]
+  assert.deepEqual(tintOfFloor(a), tintOf('a'))
+  assert.ok(light(a) < light(b) && light(b) < light(d))
+  assert.deepEqual(tintOfFloor(b).floor, tintOf('a').floor)
+})
+
+test('nascita e riunione si recitano una volta sola, e solo se succedono con la pagina aperta', () => {
+  const at = t => demoState(t, NOW).tower,
+    clock = t => NOW + t * 1000,
+    found = []
+  for (let t = 185; t < DEMO_LENGTH - 1; t++) {
+    for (const f of forksBetween(at(t), at(t + 1), clock(t + 1))) found.push([t + 1, 'nasce', f.to.id, f.from.id])
+    for (const m of mergesBetween(at(t), at(t + 1), clock(t + 1))) found.push([t + 1, 'riunito', m.from.id, m.to.id])
+  }
+  assert.deepEqual(found, [
+    [192, 'nasce', 'demo-nonni', 'demo-casa'],
+    [214, 'nasce', 'demo-stampa', 'demo-casa'],
+    [230, 'nasce', 'demo-cornici', 'demo-nonni'],
+    [246, 'riunito', 'demo-nonni', 'demo-casa'],
+  ])
+  // la riunione in attesa non si recita
+  assert.ok(at(240).floors.find(f => f.id === 'demo-nonni').fork.merging)
+  assert.deepEqual(mergesBetween(at(236), at(240), clock(240)), [])
+  // pagina appena aperta, server riavviato, conversazione riaperta dopo tanto: niente scena
+  assert.deepEqual([forksBetween(null, at(250), clock(250)), mergesBetween(null, at(250), clock(250))], [[], []])
+  assert.deepEqual(forksBetween(at(190), at(250), clock(192) + 10 * 60000), [])
+  const without = { ...at(240), floors: at(240).floors.filter(f => f.id !== 'demo-nonni') }
+  assert.deepEqual(mergesBetween(without, at(250), clock(250)), [])
+})
+
+/** Il palco di un piano solo con chi lo guida: chi passa, da dove entra e quando esce. */
+function makeForkStage() {
+  usePlan(true)
+  const lead = new Actor('lead', spotOf({ area: 'lead' })),
+    guests = [],
+    log = []
+  const enter = () => {
+    const a = new Actor(`ospite${guests.length}`, DOOR)
+    guests.push(a)
+    return a
+  }
+  const scenes = new BossScenes({
+    lead: () => lead,
+    boss: () => null,
+    phone() {},
+    copier: on => log.push(on ? 'copia' : 'fatto'),
+    copy: enter,
+    visitor: enter,
+    tellFork: (a, kind) => log.push(`${a.id} ${kind}`),
+    carried: () => log.push('sceso'),
+  })
+  let t = 0
+  return {
+    lead,
+    guests,
+    log,
+    scenes,
+    run(s) {
+      for (let i = 0; i < s * 20; i++) {
+        scenes.update((t += 0.05))
+        for (const a of [lead, ...guests]) {
+          if (a.gone) continue
+          a.update(0.05)
+          if (a.gone) log.push(`${a.id} esce`)
+        }
+      }
+    },
+  }
+}
+test('le scene dei piani nati: la copia, la cartellina consegnata, e chi scende e ritorna', () => {
+  const s = makeForkStage(),
+    from = { name: 'Nuovo' },
+    to = { name: 'Origine' }
+  s.scenes.add({ type: 'fork', id: 'f', from: to, to: from })
+  s.run(35)
+  assert.deepEqual(s.log, ['copia', 'fatto', 'ospite0 copied', 'ospite0 esce'])
+  assert.ok(s.lead.settled)
+  s.log.length = 0
+  s.scenes.add({ type: 'merge', id: 'm', from, to })
+  s.run(3)
+  assert.deepEqual([s.guests[1].look('idle').pose, s.log], ['folder', []])
+  s.run(37)
+  assert.deepEqual(s.log, ['ospite1 rejoins', 'ospite1 esce'])
+  assert.ok(s.lead.settled)
+  s.log.length = 0
+  s.scenes.add({ type: 'carry', id: 'c', from, to })
+  s.run(18)
+  assert.deepEqual([s.log, s.lead.hidden], [['lead rejoins', 'sceso'], true])
+  s.run(25)
+  assert.ok(s.lead.settled && !s.lead.hidden && !s.lead.hold)
+})
+
+test('la scheda di un piano nato: da dove, riunito e da quanto, o in attesa; nelle due lingue', () => {
+  const see = (t, id = 'demo-nonni') => {
+    const state = translate(floorView(demoState(t, NOW), id)),
+      people = peopleOf(state)
+    return cardOf(`person:${people[0].id}`, { state, people, bodies: placeBodies(state, people), problems: new Map() }, state.now)
+  }
+  try {
+    for (const [language, born, waits, done, gone] of [
+      ['it', 'Nato dal piano «Album di casa»', 'in attesa da 4 s', 'Riunito al piano «Album di casa» 10 s fa', 'non c’è più'],
+      ['en', 'Born from the floor "Home album"', 'pending for 4 s', 'Merged back into the floor "Home album" 10 s ago', 'no longer exists'],
+    ]) {
+      setLanguage(language)
+      const text = html => html.replaceAll('&quot;', '"')
+      assert.ok(text(see(200)).includes(born) && !see(200).includes(waits))
+      assert.ok(see(242).includes(waits), see(242))
+      assert.ok(text(see(256)).includes(done) && !see(256).includes(waits), see(256))
+      assert.ok(!see(200, 'demo-casa').includes(born))
+      assert.ok(forkLines({ fork: { name: '', merged: null, merging: null } }, NOW)[0].includes(gone))
+    }
+  } finally {
+    setLanguage('it')
+  }
+})
+
+test('sul telefono il fumetto sta nella parte di stanza che si vede; chi è fuori parla dov’è', () => {
+  const whole = { x: 0, y: 0, w: 360, h: 700 },
+    seen = { x: 0, y: 300, w: 360, h: 300 },
+    [near, far] = placeBubbles([{ x: 180, y: 340, w: 150, h: 60 }, { x: 180, y: 120, w: 150, h: 60 }], whole, [], seen)
+  assert.ok(near.y >= seen.y && near.y + 60 <= seen.y + seen.h)
+  assert.ok(far.y + 60 <= 120)
 })

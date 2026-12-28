@@ -230,8 +230,19 @@ const signOf = (p, work) => {
     : ''
 }
 
+/** Da dove è nato un piano, se si è riunito e da quanto, o se la riunione aspetta: una riga per cosa. */
+export function forkLines({ fork }, now) {
+  if (!fork) return []
+  const { name, merged, merging } = fork,
+    W = T.tower
+  return [
+    name ? W.bornFrom(name) : W.bornGone,
+    merged && W.mergedInto(name, span(now - merged.at)),
+    merging && W.merging(name, span(now - merging)),
+  ].filter(Boolean)
+}
 /** Il contenuto della scheda di un elemento, o null se non c'è più. */
-export function cardOf(id, { state, people, bodies, problems, phases = [] }, now) {
+export function cardOf(id, { state, people, bodies, problems, phases = [], visitors }, now) {
   const [kind, ...rest] = id.split(':'),
     key = rest.join(':')
   if (id === 'person:boss') {
@@ -239,6 +250,8 @@ export function cardOf(id, { state, people, bodies, problems, phases = [] }, now
       busy = people.find(p => p.awaiting)
     return `<h2>${T.card.boss}</h2><div class="small">${T.card.bossIs(safe(person))}</div>${last ? `<div class="item small">${T.card.lastMessage(span(now - last.at))}${busy ? ` · ${T.card.answering(safe(busy.name))}` : ''}</div>` : ''}`
   }
+  if (kind === 'person' && visitors?.has(key))
+    return `<h2>${safe(visitors.get(key).short)}</h2><div class="small">${T.card.visitor}</div>`
   if (id === 'person:courier') return `<h2>${T.card.courier}</h2><div class="small">${T.card.courierIs}</div>`
   if (kind === 'tasks') {
     const tasks = state.floor?.tasks ?? []
@@ -254,7 +267,7 @@ export function cardOf(id, { state, people, bodies, problems, phases = [] }, now
     const tasks = mine.map(b => b.task).filter(Boolean),
       open = problem && !tasks.some(t => t.item.failed)
     return `<h2>${safe(p.name)}</h2><div class="small">${safe(roleText(p, people))}${p.what ? ` · ${safe(p.what)}` : ''}</div><div class="work">${signOf(p, mine[0].work)}${safe(workText(state, p, mine[0].work, people))}</div>
-${registryHtml(p, now)}${tasks.map(t => taskHtml(t, now)).join('')}${leftHtml(state, p, now)}${open ? `<div class="item"><div class="small"><span class="sign bad">!</span> ${T.card.openError(safe(problem.text))}</div>${fallen(problem) || (problem.turn ? '' : `<div class="fallen">${T.card.buildFailed}</div>`)}</div>` : ''}${filesHtml(state, p, now)}`
+${p.role === 'lead' && state.floor?.fork ? `<div class="item small">${forkLines(state.floor, now).map(safe).join('<br>')}</div>` : ''}${registryHtml(p, now)}${tasks.map(t => taskHtml(t, now)).join('')}${leftHtml(state, p, now)}${open ? `<div class="item"><div class="small"><span class="sign bad">!</span> ${T.card.openError(safe(problem.text))}</div>${fallen(problem) || (problem.turn ? '' : `<div class="fallen">${T.card.buildFailed}</div>`)}</div>` : ''}${filesHtml(state, p, now)}`
   }
   if (kind === 'limits')
     return state.limits?.length
@@ -338,7 +351,7 @@ export function clearBubbles() {
 export const bubbleCount = () => [...bubbles, ...waiting].filter(b => !b.keep).length
 /** Se una figura ha già un fumetto, mostrato o in attesa. */
 export const hasBubble = key => bubbles.some(b => b.key === key) || waiting.some(b => b.key === key)
-export function updateBubbles(toPage, bounds, now, heads) {
+export function updateBubbles(toPage, bounds, now, heads, seen) {
   for (let i = bubbles.length - 1; i >= 0; i--)
     if (bubbles[i].keep ? !bubbles[i].keep() || waiting.some(w => w.key === bubbles[i].key) : now > bubbles[i].until) {
       bubbles[i].el.remove()
@@ -384,6 +397,7 @@ export function updateBubbles(toPage, bounds, now, heads) {
     bubbles.map(b => ({ ...toPage(b.anchor()), w: b.w, h: b.h })),
     bounds,
     heads(),
+    seen?.(),
   )
   spots.forEach((s, i) => {
     const el = bubbles[i].el

@@ -240,7 +240,7 @@ export function paint(look, { pose, dir, frame, small, talk }) {
 
   const legs = small ? 3 : 5,
     trunk = small ? 5 : 7
-  const walking = ['walk', 'sheet', 'box'].includes(pose) ? frame % 4 : 0
+  const walking = ['walk', 'sheet', 'folder', 'box'].includes(pose) ? frame % 4 : 0
   const bob = walking % 2 ? 1 : pose === 'cheer' && frame % 2 ? 2 : 0
   const ground = FOOT.y - (pose === 'cheer' && frame % 2 ? 2 : 0)
   // gambe
@@ -285,7 +285,7 @@ export function paint(look, { pose, dir, frame, small, talk }) {
     hand(ax, from + len)
   }
   if (side) {
-    if (pose === 'sheet' || pose === 'box') {
+    if (['sheet', 'folder', 'box'].includes(pose)) {
       rect(11, top + 2, 4, 2, shade)
       hand(15, top + 2)
     } else if (pose === 'wave' || pose === 'talk') {
@@ -339,7 +339,7 @@ export function paint(look, { pose, dir, frame, small, talk }) {
     arm(5, top + 1, trunk - 3)
     rect(17, top + 1, 2, 3, shade)
     if (!back) hand(15, top + (frame % 2 ? 0 : 3))
-  } else if (['sheet', 'board', 'notes', 'box'].includes(pose)) {
+  } else if (['sheet', 'folder', 'board', 'notes', 'box'].includes(pose)) {
     rect(5, top + 2, 2, 3, shade)
     rect(17, top + 2, 2, 3, shade)
   } else {
@@ -458,6 +458,20 @@ export function paint(look, { pose, dir, frame, small, talk }) {
       rect(10, top + 5, 3, 1, '#8aa39e')
       hand(7, top + 4)
       hand(16, top + 4)
+    }
+  }
+  // la cartellina di una riunione: ambra, con la linguetta
+  if (pose === 'folder' && !back) {
+    const fx = side ? 13 : 8,
+      fw = side ? 7 : 9
+    rect(fx, top - 1, 4, 1, '#f0c64a')
+    rect(fx, top, fw, 6, '#e6b45c')
+    rect(fx, top + 5, fw, 1, '#a87843')
+    rect(fx + 2, top + 2, fw - 4, 1, '#fff0bd')
+    if (side) hand(13, top + 3)
+    else {
+      hand(6, top + 3)
+      hand(16, top + 3)
     }
   }
   // lo scatolone di chi trasloca: di spalle se ne vedono solo gli angoli

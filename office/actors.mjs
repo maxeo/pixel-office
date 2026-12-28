@@ -56,6 +56,10 @@ export class Actor {
   get busy() {
     return this.step !== null || this.script.length > 0
   }
+  /** È sceso a un altro piano, e sta per tornare. */
+  get hidden() {
+    return !this.walking && !!this.step?.hidden
+  }
   /** Al suo posto, anche se sta esultando o si arrabbia. */
   get home() {
     return !this.walking && this.x === this.spot.x && this.y === this.spot.y
@@ -101,7 +105,7 @@ export class Actor {
   }
   /**
    * Una scaletta di passi { go } o { pose, ms, dir, face }; `run` si esegue quando il passo comincia, `hold` mette in mano un
-   * foglio, o lo scatolone ('box').
+   * foglio, lo scatolone ('box') o la cartellina ('folder'); con `hidden` è fuori dalla stanza.
    */
   act(steps) {
     this.script.push(...steps)
@@ -170,7 +174,7 @@ export class Actor {
 
   /** Posa e fotogramma da disegnare. */
   look(work, still, operation) {
-    if (this.walking) return { pose: this.hold === 'box' ? 'box' : this.hold ? 'sheet' : 'walk', dir: this.dir, frame: Math.floor(this.walked / 5) % 4 }
+    if (this.walking) return { pose: this.hold === true ? 'sheet' : (this.hold ?? 'walk'), dir: this.dir, frame: Math.floor(this.walked / 5) % 4 }
     let pose = this.step?.pose ?? (this.settled ? (work === 'work' && DOING[operation]) || REST[work] : 'stand')
     if (pose === 'raise') return { pose: 'wave', dir: 'down', frame: still ? 0 : Math.floor(this.clock * 1.6) % 2 }
     if (pose === 'type' && this.dir !== 'down') pose = 'stand'

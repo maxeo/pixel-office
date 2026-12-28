@@ -24,8 +24,9 @@ const NO_PYTHON = (() => {
 const SECRET = 'TESTO-RISERVATO'
 
 /** Un registro finto: stesse tabelle, contenuto inventato. */
-function fakeDatabase(file, more) {
+function fakeDatabase(file, more, { transfersTable = true } = {}) {
   const threads = [],
+    transfers = [],
     runs = [],
     subagents = [],
     messages = [],
@@ -45,8 +46,9 @@ function fakeDatabase(file, more) {
         modelSelection: { model: 'modello-1', options: [{ id: 'effort', value: 'high' }] },
         lineage: {
           parentThreadId: more.parent ?? null,
-          relationshipToParent: more.parent ? 'subagent' : null,
+          relationshipToParent: more.fork ? 'fork' : more.parent ? 'subagent' : null,
           rootThreadId: more.root ?? id,
+          ...(more.side && { sideChat: true }),
         },
         settledOverride: more.settled ? 'settled' : null,
         settledAt: more.settled ? ago(more.settled) : null,
@@ -151,7 +153,23 @@ function fakeDatabase(file, more) {
   task('fermo', 0, { type: 'fixed_time', timeOfDay: '09:00', weekdays: [1, 2] }, 't:foto', null, null, 'never')
   task('sola', 1, { type: 'webhook', signature: { secret: SECRET }, filters: [{ value: SECRET }] }, null, null, null, 'never')
   task('chiusa', 1, { type: 'once', runAt: ago(-60) }, 'chiuso4', -60, null, 'never')
-  more?.({ thread, run, agent, leaves })
+  /** Una riga dei passaggi di contesto, con lo schema vero: il testo di un errore non deve uscire. */
+  const transfer = (id, type, from, to, status, updated, error = null) =>
+    transfers.push([
+      id,
+      from,
+      to,
+      null,
+      type,
+      status,
+      'claudeAgent',
+      'claudeAgent',
+      ago(updated),
+      JSON.stringify({ id, type, status, error, sourcePoint: { threadId: SECRET }, consumedAt: null }),
+      'claudeAgent',
+      'claudeAgent',
+    ])
+  more?.({ thread, run, agent, leaves, transfer })
   const P = 'orchestration_v2_projection_'
   const script = `import json,sqlite3,sys
 d=json.load(sys.stdin); db=sqlite3.connect(sys.argv[1]); P='${P}'
@@ -165,6 +183,12 @@ CREATE TABLE {P}provider_threads(provider_thread_id TEXT PRIMARY KEY,thread_id,p
 CREATE TABLE {P}messages(message_id TEXT PRIMARY KEY,thread_id,run_id,role,created_at,updated_at,payload_json);
 CREATE TABLE {P}turn_items(turn_item_id TEXT PRIMARY KEY,thread_id,ordinal,type,status,updated_at,payload_json);
 CREATE TABLE {P}runtime_requests(runtime_request_id TEXT PRIMARY KEY,thread_id,kind,status,created_at,payload_json);
+${
+    transfersTable
+      ? `CREATE TABLE {P}context_transfers(context_transfer_id TEXT PRIMARY KEY,source_thread_id TEXT NOT NULL,target_thread_id TEXT NOT NULL,target_run_id TEXT,type TEXT NOT NULL,status TEXT NOT NULL,source_provider TEXT,target_provider TEXT,updated_at TEXT NOT NULL,payload_json TEXT NOT NULL,source_provider_instance_id TEXT,target_provider_instance_id TEXT);
+CREATE INDEX {P}context_transfers_source_thread_status_idx ON {P}context_transfers(source_thread_id,status);`
+      : ''
+  }
 CREATE TABLE scheduled_tasks(task_id,title,prompt,enabled,schedule_json,project_id,thread_id,next_run_at,last_run_at,last_run_status,last_run_error,run_count,updated_at,webhook_token,webhook_secret,gate_script);
 CREATE TABLE projection_projects(project_id TEXT PRIMARY KEY,title,created_at); INSERT INTO projection_projects VALUES('p1','progetto','2026-01-01T00:00:00.000Z');''')
 for t,rows in d.items():
@@ -181,6 +205,7 @@ db.commit(); db.close()`
       provider_sessions: sessions,
       provider_threads: background,
       scheduled_tasks: tasks,
+      ...(transfersTable && { context_transfers: transfers }),
     }),
     env: { ...process.env, PYTHONUTF8: '1' },
   })
@@ -398,6 +423,85 @@ test('chi si trasferisce cambia piano coi suoi agenti, e chi gli ha dato il comp
   assert.deepEqual([where(tower), tower.strays], [still, []])
   tower = buildFloors({ ...raw, places: {} }, { settings: { moved: { 't:ufficio': 'nuova' } }, now: NOW })
   assert.deepEqual([where(tower), tower.strays], [still, []])
+})
+
+/** Una famiglia di fork: casa → uno → nipote, casa → due; e una chat laterale, che non è un piano. */
+const family = ({ thread, run, agent, transfer }) => {
+  thread('origine', 'Lavoro: origine', 900)
+  run('origine', 1, 'completed', 700, 600)
+  thread('t:resta', 'Resta qui', 850, { parent: 'origine', root: 'origine' })
+  run('t:resta', 1, 'running', 500)
+  agent('r1', 'origine', 't:resta', 'running', 510)
+  thread('uno', 'Lavoro: uno', 400, { parent: 'origine', root: 'origine', fork: true })
+  run('uno', 1, 'completed', 390, 300)
+  // il registro dà agli agenti di un fork la radice della prima conversazione
+  thread('t:suo', 'Suo agente', 380, { parent: 'uno', root: 'origine' })
+  run('t:suo', 1, 'running', 370)
+  agent('s1', 'uno', 't:suo', 'running', 375)
+  thread('due', 'Lavoro: due', 350, { parent: 'origine', root: 'origine', fork: true })
+  thread('nipote', 'Lavoro: nipote', 200, { parent: 'uno', root: 'origine', fork: true })
+  thread('laterale', 'Una domanda al volo', 100, { parent: 'origine', root: 'origine', fork: true, side: true })
+  thread('spenta', 'Lavoro: spenta', 9000, { settled: 50 })
+  thread('orfano', 'Lavoro: orfano', 150, { parent: 'spenta', root: 'spenta', fork: true })
+  thread('perso', 'Lavoro: perso', 140, { parent: 'mai-vista', root: 'mai-vista', fork: true })
+  transfer('x1', 'fork', 'origine', 'uno', 'consumed', 390)
+  transfer('x2', 'merge_back', 'uno', 'origine', 'superseded', 90)
+  transfer('x3', 'merge_back', 'uno', 'origine', 'consumed', 80)
+  transfer('x4', 'merge_back', 'uno', 'origine', 'pending', 20)
+  // un passaggio con un'altra conversazione, uno di altro genere e uno che non si può consegnare: non sono riunioni
+  transfer('x5', 'merge_back', 'due', 'altro', 'consumed', 70)
+  transfer('x6', 'subagent_result', 'due', 'origine', 'consumed', 60)
+  transfer('x7', 'merge_back', 'due', 'origine', 'pending', 50, SECRET)
+  transfer('x8', 'merge_back', 'due', 'origine', 'failed', 40)
+}
+
+test('un fork: da dove è nato, la riunione in attesa e quella consegnata; una chat laterale non è un piano', { skip: NO_PYTHON }, async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-'))
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 }))
+  const look = async (name, moved, options) => {
+    const file = path.join(folder, name).replaceAll('\\', '/')
+    fakeDatabase(file, family, options)
+    const registry = new Registry(PYTHON, path.join(HERE, 'registry.py'), file),
+      raw = await registry.read(moved),
+      gone = new Promise(r => registry.child.once('exit', r))
+    registry.stop()
+    await gone
+    assert.ok(raw.threads, JSON.stringify(raw))
+    assert.ok(!JSON.stringify(raw).includes(SECRET))
+    return raw
+  }
+  const raw = await look('famiglia.sqlite'),
+    tower = buildFloors(raw, { settings: { floors: { origine: 'Bella origine' } }, now: NOW }),
+    floor = id => tower.floors.find(f => f.id === id),
+    ids = id => floor(id).people.map(p => p.id)
+  assert.ok(!floor('laterale') && !JSON.stringify(raw).includes('Una domanda al volo'))
+  assert.equal(floor('origine').fork, null)
+  assert.deepEqual(floor('uno').fork, {
+    from: 'origine',
+    name: 'Bella origine',
+    seed: 'origine',
+    depth: 1,
+    merged: { id: 'x3', at: NOW - 80000 },
+    merging: NOW - 20000,
+  })
+  assert.deepEqual([floor('due').fork.merged, floor('due').fork.merging], [null, null])
+  assert.deepEqual([floor('nipote').fork.from, floor('nipote').fork.seed, floor('nipote').fork.depth], ['uno', 'origine', 2])
+  // conversazione d'origine chiusa: se ne sa il nome; eliminata: nemmeno quello
+  assert.deepEqual([floor('orfano').fork.from, floor('orfano').fork.name], ['spenta', 'Spenta'])
+  assert.deepEqual([floor('perso').fork.from, floor('perso').fork.name], ['mai-vista', ''])
+  // gli agenti restano dove sono: quelli di prima all'origine, quelli del fork sul suo piano
+  assert.deepEqual([ids('origine'), ids('uno')], [['origine', 'resta'], ['uno', 'suo']])
+  assert.deepEqual([floor('origine').people[0].waiting.agents, floor('uno').people[0].waiting.agents], [['resta'], ['suo']])
+  // anche l'agente di un fork si può trasferire, e si sa da dove arriva davvero
+  const moved = { 't:suo': 'due' },
+    after = buildFloors(await look('trasloco.sqlite', moved), { settings: { moved }, now: NOW }),
+    people = after.floors.find(f => f.id === 'due').people
+  assert.deepEqual(people.map(p => [p.id, p.from?.id ?? null]), [['due', null], ['suo', 'uno']])
+  assert.deepEqual(after.floors.find(f => f.id === 'uno').people[0].waiting.agents, ['suo'])
+  assert.deepEqual(after.strays, [])
+  // T3 senza la tabella delle riunioni: il palazzo c'è lo stesso, e il fork dice da dove viene
+  const old = buildFloors(await look('vecchio.sqlite', {}, { transfersTable: false }), { now: NOW }).floors.find(f => f.id === 'uno')
+  assert.deepEqual([old.fork.from, old.fork.merged, old.fork.merging], ['origine', null, null])
 })
 
 test('registro con uno schema diverso o assente: un errore, non un blocco', { skip: NO_PYTHON }, async t => {

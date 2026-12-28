@@ -51,6 +51,14 @@ The wait ends when T3 removes the job from the list or closes the task; on resta
 
 **Who moves.** The database never says that an agent has gone over to another conversation: a message coming from there is not enough, and the page does not guess. Only the `moved` entry of `settings.json` says it. No new field is read: for each id written there the page asks for title, kind of link and original conversation, to know whether it exists and where it comes from. Status and waits stay those of T3 Code.
 
+**Floors born from others.** A T3 Code fork is a conversation whose `relationshipToParent` is `fork`. What is read:
+
+- *where it was born*: `parentThreadId`, the original conversation; if that is closed, its title and kind of link are asked for, to write its name. The page climbs up to the first one (`rootThreadId`), which gives the family's floors their colour. In the database the agents of a fork carry the root of the first conversation: the page puts them where whoever called them is;
+- *whether it is a side chat* (`sideChat`): in the database it is a fork, but T3 Code does not show it among the conversations, and neither does the page;
+- *whether it has merged back*: the `merge_back` rows of `context_transfers`, only between a fork and the conversation it was born from. Of each one only the id, the state (`status`) and the time of the last change (`updated_at`) come out. A requested merge is *pending*; T3 Code calls it *delivered* (`consumed`) when the original conversation starts a new turn. Those with an error are skipped: the page only checks whether there is an error, never what it says.
+
+T3 Code does not say whether a fork goes on by itself, so the page does not say it either. A merge does not close the fork: its floor stays as long as the conversation is open. If the table of merges is missing or different, everything else works. Every open fork costs one indexed query every 8 seconds.
+
 A message counts as written by the person only if the database says so. Notifications, automations and messages between agents do not.
 
 ## Builds

@@ -110,6 +110,7 @@ export function drawScene(ctx, s) {
   const walking = [],
     resting = []
   for (const a of actors.values()) {
+    if (a.hidden) continue
     const b = bodies.find(x => x.id === a.id) ?? a.last
     if (!b || !looks.has(b.person)) continue
     a.last = b

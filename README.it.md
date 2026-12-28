@@ -2,7 +2,7 @@
 
 *[Read it in English](README.md)*
 
-Un ufficio in pixel art che fa vedere, dal vivo, che cosa stanno facendo gli agenti di T3 Code: chi lavora, chi ti aspetta, quanto resta degli abbonamenti. Ogni conversazione aperta è un piano del palazzo, ogni agente un omino.
+Un ufficio in pixel art che fa vedere, dal vivo, che cosa stanno facendo gli agenti di T3 Code: chi lavora, chi ti aspetta, quanto resta degli abbonamenti. Ogni conversazione aperta è un piano del palazzo, ogni agente un omino. Una conversazione nata da un'altra (un fork) è un piano legato al suo da [una scaletta](docs/simboli.md).
 
 ![L'ufficio, con i dati finti della Dimostrazione](docs/images/ufficio.png)
 

@@ -48,14 +48,26 @@ export function movesBetween(before, after) {
   return moves
 }
 
+/** Una nascita o una riunione si recita solo se è di adesso: chi riapre una conversazione, o la pagina, non la rivede. */
+const JUST = 2 * 60000
+const originOf = (tower, f) => tower.floors.find(o => o.id === f.fork.from)
 /** I piani nati adesso da un altro che si vede ancora: elenco di { from, to }. */
-export function forksBetween(before, after) {
+export function forksBetween(before, after, now) {
   if (!before || !after) return []
   const known = new Set(before.floors.map(f => f.id))
   return after.floors
-    .filter(f => f.fork && !known.has(f.id))
-    .map(to => ({ to, from: after.floors.find(f => f.id === to.fork.from) }))
+    .filter(f => f.fork && !known.has(f.id) && now - f.created < JUST)
+    .map(to => ({ id: `fork-${to.id}`, to, from: originOf(after, to) }))
     .filter(o => o.from)
+}
+/** Le riunioni consegnate adesso: elenco di { from, to }, dal piano nato a quello d'origine. */
+export function mergesBetween(before, after, now) {
+  if (!before || !after) return []
+  const was = new Map(before.floors.map(f => [f.id, f]))
+  return after.floors
+    .filter(f => f.fork?.merged && was.has(f.id) && was.get(f.id).fork?.merged?.id !== f.fork.merged.id && now - f.fork.merged.at < JUST)
+    .map(from => ({ id: `merge-${from.fork.merged.id}`, from, to: originOf(after, from) }))
+    .filter(o => o.to)
 }
 
 export function compareStates(before, after) {

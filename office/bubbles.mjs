@@ -3,12 +3,14 @@ const GAP = 6
 const hit = (a, b) => a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP
 
 /**
- * `heads` sono i volti da non coprire, se si può. `items`: { x, y, w, h }, con x e y la punta. Rende { x, y, tail } nello
+ * `seen` è la parte di stanza che si vede davvero: sul telefono scorre la pagina. `heads` sono i volti da non coprire, se si può. `items`: { x, y, w, h }, con x e y la punta. Rende { x, y, tail } nello
  * stesso ordine, o null se non c'è posto.
  */
-export function placeBubbles(items, bounds, heads = []) {
+export function placeBubbles(items, whole, heads = [], seen = whole) {
   const placed = []
   return items.map(b => {
+    // chi è fuori dallo schermo parla dov'è: il suo fumetto non resta attaccato al bordo
+    const bounds = b.y >= seen.y && b.y <= seen.y + seen.h && b.h + 8 < seen.h ? seen : whole
     const clampX = x => Math.max(bounds.x + 4, Math.min(bounds.x + bounds.w - b.w - 4, x))
     const top = bounds.y + 4,
       bottom = bounds.y + bounds.h - b.h - 4

@@ -2,7 +2,7 @@
 
 *[Leggilo in italiano](README.it.md)*
 
-A pixel-art office that shows, live, what your T3 Code agents are doing: who is working, who is waiting for you, how much is left of your subscriptions. Every open conversation is a floor of the tower, every agent a little person.
+A pixel-art office that shows, live, what your T3 Code agents are doing: who is working, who is waiting for you, how much is left of your subscriptions. Every open conversation is a floor of the tower, every agent a little person. A conversation born from another one (a fork) is a floor tied to it by [a ladder](docs/symbols.md).
 
 ![The office, with the made-up data of the demo](docs/images/office.png)
 

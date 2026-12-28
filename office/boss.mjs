@@ -1,6 +1,6 @@
 // Le scene fra il capo (chi scrive agli agenti), chi guida il piano e gli agenti: una per volta, nell'ordine in cui sono
 // successe. Nessun disegno.
-import { AT_COFFEE, AT_COPIER, COPY_OUT, AT_REGIA, DELIVERY_SPOT, ERRAND_SPOT, HANDOVER, nearOf } from './plan.mjs'
+import { AT_COFFEE, AT_COPIER, COPY_OUT, DOOR, AT_REGIA, DELIVERY_SPOT, ERRAND_SPOT, HANDOVER, nearOf } from './plan.mjs'
 
 /** Come si recita un evento dipende solo dal suo codice: lo stesso evento va sempre allo stesso modo. */
 export function variantOf(id) {
@@ -325,10 +325,11 @@ export class BossScenes {
         dir: 'left',
         run: () => {
           stage.copier(false)
-          const copy = stage.copy(e, COPY_OUT)
+          const copy = stage.copy(e)
+          copy.place(COPY_OUT, true)
           copy.act([
             { pose: 'stand', ms: 2000, dir: 'down' },
-            { pose: 'wave', ms: 2400, dir: 'down', run: () => stage.opens(copy, e) },
+            { pose: 'wave', ms: 2400, dir: 'down', run: () => stage.tellFork(copy, 'copied', e) },
             { pose: 'sheet', ms: 700, dir: 'down', hold: true },
             {
               pose: 'sheet',
@@ -342,6 +343,66 @@ export class BossScenes {
         },
       },
       { pose: 'nod', ms: 1500, dir: 'left' },
+    ])
+    return true
+  }
+
+  /** Un piano nato da questo si riunisce: chi lo guida porta la cartellina, la consegna e torna su. */
+  merge(e, done) {
+    const { stage } = this,
+      lead = stage.lead()
+    if (!lead) return false
+    const guest = stage.visitor(e)
+    guest.act([
+      { go: DELIVERY_SPOT, hold: 'folder' },
+      {
+        pose: 'folder',
+        ms: 4200,
+        dir: DELIVERY_SPOT.dir,
+        run: () => {
+          stage.tellFork(guest, 'rejoins', e)
+          if (!lead.walking) this.free(lead).act([{ go: lead.spot }, { pose: 'nod', ms: 1500, dir: 'down' }])
+        },
+      },
+      {
+        pose: 'stand',
+        ms: 900,
+        dir: DELIVERY_SPOT.dir,
+        hold: null,
+        run: () => {
+          if (!lead.busy) lead.act([{ pose: 'folder', ms: 2600, dir: 'down' }])
+        },
+      },
+      {
+        pose: 'stand',
+        ms: 50,
+        run: () => {
+          guest.leave()
+          done()
+        },
+      },
+    ])
+    return true
+  }
+  /** Lo stesso, visto dal piano che si riunisce: chi lo guida scende con la cartellina e dopo un po' ritorna. */
+  carry(e, done) {
+    const { stage } = this,
+      lead = stage.lead()
+    if (!lead) return false
+    this.free(lead).act([
+      { pose: 'folder', ms: 2600, dir: 'down', hold: 'folder', run: () => stage.tellFork(lead, 'rejoins', e) },
+      { go: DOOR },
+      {
+        pose: 'stand',
+        ms: 9500,
+        hold: null,
+        hidden: true,
+        run: () => {
+          stage.carried(e)
+          done()
+        },
+      },
+      { go: lead.spot },
     ])
     return true
   }

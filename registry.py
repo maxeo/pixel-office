@@ -21,16 +21,25 @@ THREAD = f"""thread_id id, project_id project, title, created_at created, update
   {field('lineage.relationshipToParent')} relation,
   {field('lineage.rootThreadId')} root, {field('settledOverride')} settled, {field('settledAt')} settledAt,
   {field('snoozedUntil')} snoozed, {field('branch')} branch, {field('worktreePath')} folder"""
-MAIN = f"deleted_at IS NULL AND archived_at IS NULL AND {field('lineage.relationshipToParent')} IS NOT 'subagent'"
+MAIN = f"""deleted_at IS NULL AND archived_at IS NULL AND {field('lineage.relationshipToParent')} IS NOT 'subagent'
+  AND {field('lineage.sideChat')} IS NOT 1"""
 
 QUERIES = {
     # prima i codici, che stanno per intero in un indice di T3, poi i campi: altrimenti a ogni giro SQLite leggerebbe tutte le
     # conversazioni, anche quelle chiuse da mesi
     'open': f"""SELECT {THREAD} FROM {P}threads WHERE thread_id IN (
           SELECT thread_id FROM {P}threads WHERE {MAIN} AND {field('settledOverride')} IS NOT 'settled')""",
-    # di chi è scritto fra i trasferiti nelle impostazioni, e di dove va: se c'è, che cos'è e di quale conversazione
+    # di chi è scritto fra i trasferiti nelle impostazioni, di dove va e di dove è nato un fork: se c'è, che cos'è e chi c'è sopra
     'place': f"""SELECT thread_id id, title, {field('lineage.relationshipToParent')} relation,
+        {field('lineage.parentThreadId')} parent,
         {field('lineage.rootThreadId')} root FROM {P}threads WHERE thread_id = ? AND deleted_at IS NULL""",
+    # le riunioni di un fork con la conversazione da cui è nato, e nessun'altra: di ognuna codice, stato e momento. Una con un
+    # errore non si può consegnare: si salta, senza leggere che cosa dice
+    'merges': f"""SELECT context_transfer_id id, status, updated_at updated
+        FROM {P}context_transfers
+        WHERE source_thread_id = ? AND target_thread_id = ? AND type = 'merge_back'
+        AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.error') IS NULL END
+        ORDER BY updated_at DESC LIMIT 20""",
     'closed': f"SELECT count(*) n FROM {P}threads WHERE {MAIN} AND {field('settledOverride')} IS 'settled'",
     'kids': f"""SELECT {THREAD} FROM {P}threads WHERE thread_id IN (
           SELECT thread_id FROM {P}threads
@@ -202,9 +211,16 @@ def read(path, moved={}):
         for t in kids.values():
             if t['root'] in tops or travels(t):
                 threads.setdefault(t['id'], t)
-        places = {i: kept(('place', i), SLOW, lambda: first('place', i)) for i in {*moved, *moved.values()}}
-        for i in {p['root'] for p in places.values() if p and p['root']} - {*places}:
-            places[i] = kept(('place', i), SLOW, lambda: first('place', i))
+        forks = [t for t in roots if t['relation'] == 'fork' and t['parent']]
+        # si risale fino in cima: la radice scritta nel registro è quella della prima conversazione, anche per gli agenti di un fork
+        places, above = {}, [*moved, *moved.values(), *(t['parent'] for t in forks)]
+        while above and len(places) < 200:
+            i = above.pop()
+            if i not in places:
+                p = places[i] = kept(('place', i), SLOW, lambda: first('place', i))
+                above += [x for x in (p['parent'], p['root']) if x] if p else []
+        for t in forks:
+            t['merges'] = kept(('merges', t['id']), QUIET, lambda: optional('merges', t['id'], t['parent']))
         for t in threads.values():
             i = t['id']
             live, busy = first('live', i), memory.get(('busy', i))
@@ -245,7 +261,8 @@ def agents(path):
     try:
         return db.execute(f"""SELECT thread_id, title FROM {P}threads WHERE deleted_at IS NULL AND archived_at IS NULL
             AND {field('lineage.relationshipToParent')} = 'subagent' AND {field('lineage.rootThreadId')} IN (
-              SELECT thread_id FROM {P}threads WHERE {MAIN} AND {field('settledOverride')} IS NOT 'settled')
+              SELECT coalesce({field('lineage.rootThreadId')}, thread_id) FROM {P}threads
+              WHERE {MAIN} AND {field('settledOverride')} IS NOT 'settled')
             ORDER BY updated_at DESC LIMIT 60""").fetchall()
     finally:
         db.close()
