@@ -145,6 +145,7 @@ export function drawScene(ctx, s) {
   plates(ctx, walking, s.people, looks, [...taken], t)
   marks(ctx, walking, s)
   ctx.drawImage(front, 0, 0)
+  if (s.held) heldTag(ctx, s.held)
   for (const f of s.floats) floater(ctx, f, t)
   for (const p of s.planes) plane(ctx, p, t)
   if (party > t && !still) confetti(ctx, t, party)
@@ -320,14 +321,11 @@ function drawStill(s, resting) {
   // sulla scrivania il cartellino di fornitore e abbonamento
   for (const { a, b } of resting) {
     const d = a.home && a.spot.desk,
-      chip = d && chipOf(people.find(p => p.id === b.person) ?? {})
+      own = d && people.find(p => p.id === b.person),
+      chip = own && chipOf(s.tagOf(b.person, own, !b.double) ?? {})
     if (!chip) continue
-    // alla scrivania grande di destra c'è il telefono
-    const left = d === OFFICE.desk ? d.x + 24 : d.x + d.w - 18
-    add(d.y + d.h + 0.2, [left, d.y - 7, 17, 11], g => {
-      frame(g, left, d.y - 7, 17, 11, chip.back, chip.edge)
-      label(g, chip.text, left + ((18 - textWidth(chip.text)) >> 1), d.y - 5, chip.ink)
-    })
+    const { x, y } = tagSpot(d)
+    add(d.y + d.h + 0.2, [x, y, 17, 11], g => drawTag(g, chip, x, y))
   }
   for (const o of resting) things.push(personThing(o, s))
   things.sort((p, q) => p.base - q.base)
@@ -340,6 +338,39 @@ function drawStill(s, resting) {
   taken = []
   plates(over, resting, people, s.looks, taken, t)
   marks(over, resting, s)
+}
+
+/** Dove sta il cartellino: alla scrivania grande di destra c'è il telefono. */
+const tagSpot = d => ({ x: d === OFFICE.desk ? d.x + 24 : d.x + d.w - 18, y: d.y - 7 })
+function drawTag(ctx, chip, x, y) {
+  frame(ctx, x, y, 17, 11, chip.back, chip.edge)
+  label(ctx, chip.text, x + ((18 - textWidth(chip.text)) >> 1), y + 2, chip.ink)
+}
+/**
+ * Il cartellino in mano a chi lo cambia: il vecchio dalla scrivania a sopra la testa, poi in tasca; il nuovo sul petto, dove
+ * il fumetto non lo copre, e poi sulla scrivania.
+ */
+function heldTag(ctx, { actor, tag, move, done }) {
+  const chip = chipOf(tag)
+  if (!chip) return
+  const x = Math.round(actor.x),
+    y = Math.round(actor.y),
+    above = { x: x - 8, y: y - 36 },
+    chest = { x: x - 8, y: y - 14 },
+    pocket = { x: x + 8, y: y - 17 },
+    desk = actor.home && actor.spot.desk ? tagSpot(actor.spot.desk) : pocket
+  const [from, to] = { up: [desk, above], show: [above, above], away: [above, pocket], out: [pocket, chest], wear: [chest, chest], down: [chest, desk] }[move]
+  const p = done * done * (3 - 2 * done),
+    left = Math.round(from.x + (to.x - from.x) * p),
+    top = Math.round(from.y + (to.y - from.y) * p),
+    // in tasca entra un po' per volta, ed esce allo stesso modo
+    inside = Math.max(0, (to === pocket ? p : from === pocket ? 1 - p : 0) - 0.6) / 0.4
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(left, top, 17, Math.round(11 * (1 - inside)))
+  ctx.clip()
+  drawTag(ctx, chip, left, top)
+  ctx.restore()
 }
 
 const SIGN = { work: b => b.operation ?? 'tool', waits: () => 'wait', error: () => 'error' }

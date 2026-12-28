@@ -28,6 +28,7 @@ Su uno schermo basso e largo, come un piccolo display da tenere acceso accanto, 
 | Omino uguale ma più piccolo, col «+» | lo stesso agente con un secondo lavoro |
 | Targhetta col bordo dorato | agente principale; senza bordo, un aiutante |
 | Cartellino di due lettere sulla scrivania | l'abbonamento che sta usando, col colore scelto in T3 |
+| Cartellino alzato sopra la testa, poi un altro sul petto | cambia fornitore o abbonamento: mette via quello vecchio e si mette quello nuovo; il fumetto dice da quale a quale, la scheda che cosa usava prima e da quanto ha cambiato. Con una build in corso cambia solo il cartellino, col fumetto |
 | Mano alzata e campanella gialla | aspetta una tua risposta |
 | «!» rosso | un errore ancora aperto |
 | Telecomando in mano | sta usando il browser interno di T3 Code |

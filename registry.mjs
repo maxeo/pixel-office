@@ -328,7 +328,8 @@ export function buildFloors(rows, { settings = {}, team = [], branches = new Map
       since: waiting?.since ?? time(t.asks?.created ?? t.live?.requested ?? t.run?.completed),
       last: lastOf(t),
       awaiting: awaitingOf(t),
-      ...providerOf(t.run?.provider ?? t.instance ?? '', accounts),
+      // conta chi sta lavorando: il turno in coda può già averne un altro
+      ...providerOf(t.live?.provider ?? t.run?.provider ?? t.instance ?? '', accounts),
       model: t.model ?? '',
       effort: t.effort ?? '',
       pulls: t.pulls.map(({ number, url }) => ({ number, url: /^https:\/\//.test(url) ? url : '' })),

@@ -271,6 +271,15 @@ test('registro finto: persone, stati, messaggi e nessun testo riservato', { skip
   )
   assert.deepEqual(casa.people[0].waiting, { since: NOW - 100000, jobs: [], agents: ['foto', 'chiede'] })
   assert.deepEqual(casa.people[1].copies, ['foto-1'])
+  // il turno in coda ha già un altro abbonamento: finché lavora quello di prima conta quello di prima
+  const using = more => {
+    const threads = raw.threads.map(t => (shortId(t.id) === 'foto' ? { ...t, ...more } : t))
+    const floors = buildFloors({ ...raw, threads }, { settings: { main: 'casa' }, team, now: NOW }).floors
+    return floors.flatMap(f => f.people).find(p => p.id === 'foto').instance
+  }
+  const { live, run } = raw.threads.find(t => shortId(t.id) === 'foto')
+  assert.equal(using({ live: { ...live, provider: 'codex' }, run: { ...run, provider: 'claudeAgent_2' } }), 'codex')
+  assert.equal(using({ live: null, run: { ...run, provider: 'claudeAgent_2' } }), 'claudeAgent_2')
   assert.deepEqual(casa.people[0].pulls, [{ number: 7, url: 'https://example.com/7' }])
   assert.equal(altro.people[0].status, 'error')
   assert.deepEqual([casa.people[1].provider, casa.people[1].model, casa.people[1].effort], ['Claude', 'modello-1', 'high'])

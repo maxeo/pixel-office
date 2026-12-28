@@ -4,11 +4,12 @@ import { NAME, T, fillPage, person, translate } from '../lang/index.mjs'
 import { Actor } from './actors.mjs'
 import { BossScenes } from './boss.mjs'
 import { blocksOf, boxToPage, nearest, toPage as pageOf, stripOf, toRoom, viewOf } from './blocks.mjs'
-import { compareStates, doneKey, forksBetween, mergesBetween, movesBetween, operationsBetween, talkNews } from './events.mjs'
+import { compareStates, doneKey, forksBetween, mergesBetween, movesBetween, operationsBetween, switchesBetween, talkNews } from './events.mjs'
 import { createFeed } from './feed.mjs'
 import { DEMO_LENGTH, demoState } from './demo.mjs'
 import {
   bubbleCount,
+  bubblesFull,
   cardOf,
   clearBubbles,
   hasBubble,
@@ -47,12 +48,13 @@ import {
   zoneOf,
   zonesOf,
 } from './plan.mjs'
-import { TONE, factOf, joke, operationText, remarksOf } from './phrases.mjs'
+import { TONE, accountNames, factOf, joke, operationText, remarksOf } from './phrases.mjs'
 import { browsersOf, floorView, lastTouchOf, latestFloor, openProblems, peopleOf, phaseOf, placeBodies, tablesOf } from './scene.mjs'
 import { BOSS_LOOK, COURIER_LOOK, LEAD, looksOf } from './sprites.mjs'
 import { drawRide } from './furniture.mjs'
 import { forget, picture } from './canvas.mjs'
 import { animateTower, floorsOf, freeLadders, holdLadder, outside, renderTower, rideTower, setupTower, stillTower } from './tower.mjs'
+import { Switches } from './switches.mjs'
 import { bodyBox, drawScene, signBoxes } from './view.mjs'
 
 const $ = id => document.getElementById(id)
@@ -110,7 +112,7 @@ let phone = false,
   ctx = screens[0]
 const seconds = () => performance.now() / 1000
 const stateNow = () => state.now + Date.now() - received
-const scene = () => ({ state, people, bodies, problems, phases, visitors })
+const scene = () => ({ state, people, bodies, problems, phases, visitors, used })
 
 // ---- dallo stato agli omini
 
@@ -130,10 +132,14 @@ function apply(next, moves = new Map()) {
   const talk = talkNews(state, next),
     events = compareStates(state, next),
     operations = operationsBetween(state, next),
-    first = !actors.size
+    first = !actors.size,
+    changes = steady ? switchesBetween(state, next) : []
+  steady = !document.hidden
   state = next
   version++
   people = peopleOf(state)
+  // prima di far uscire chi se ne va: il suo cambio non si finisce
+  switches.keep(new Set(people.map(p => p.id)))
   const before = looks
   looks = looksOf(people).set('boss', BOSS_LOOK).set('courier', COURIER_LOOK)
   for (const id of visitors.keys()) looks.set(id, LEAD)
@@ -186,6 +192,7 @@ function apply(next, moves = new Map()) {
     calm.matches ? tellStill(e) : scenes.add(e)
   }
   if (state.tower && state.tower.boss !== state.floor.id) scenes.called()
+  switched(changes, first)
   const live = new Set(state.recent.map(doneKey))
   for (const k of hiddenSheets) if (!live.has(k)) hiddenSheets.delete(k)
 }
@@ -220,6 +227,40 @@ function moveIn(a, spot, move, turn) {
     { pose: 'box', ms: 700, dir: 'down' },
     { pose: 'wave', ms: 1800, dir: 'down', hold: null, run: hello },
   ])
+}
+
+// ---- chi cambia fornitore o abbonamento
+
+/** Fra il prossimo stato e quello di adesso non ci sono errori né vuoti. */
+let steady = false
+/** Che cosa usava prima chi è cambiato sotto gli occhi della pagina: persona → { name, at, instance }, `instance` è quella nuova. */
+const used = new Map()
+const switches = new Switches({
+  actor: id => actors.get(id) ?? null,
+  // chi ha una build ha già percentuale e fasi sopra la testa: cambia il cartellino e lo dice
+  reduced: id => calm.matches || !!bodies.find(b => b.id === id)?.task,
+  // il fumetto deve uscire mentre mostra il cartellino, non dopo
+  blocked: () => !!scenes.current || bubblesFull(),
+  tell: tellSwitch,
+  changed: () => version++,
+})
+function tellSwitch(id, from, to) {
+  const a = actors.get(id),
+    p = people.find(p => p.id === id)
+  if (!a || !p) return
+  sayAs(a, p, {
+    joke: joke('switched'),
+    fact: T.bubbles.switched(...accountNames(from, to)),
+    tone: 'plain',
+  })
+}
+function switched(changes, first) {
+  for (const { id, from, to } of changes) used.set(id, { name: accountNames(from, to)[0], at: stateNow(), instance: to.instance })
+  // un cambio che non si è visto accadere: quello che si sapeva non vale più
+  for (const p of people) if (p.instance && used.has(p.id) && used.get(p.id).instance !== p.instance) used.delete(p.id)
+  if (first || !watched(floorId)) return switches.drop()
+  switches.add(changes)
+  if (calm.matches) switches.update(seconds())
 }
 
 // ---- piani che nascono da un altro, e che ci si riuniscono
@@ -671,6 +712,8 @@ function idleLife(t) {
         ])
     }
   }
+  // chi cambia cartellino ha la precedenza sulle chiacchiere
+  if (switches.waiting.size) return
   if (t > nextVisit && !bubbleCount()) {
     nextVisit = t + 35 + Math.random() * 25
     nextTalk = t + 22
@@ -693,12 +736,13 @@ let last = 0,
   pace = 1 / 30,
   drawnAt = 0
 const lively = () =>
-  ride || (!calm.matches && !broken && (party > seconds() || planes.length > 0 || [...actors.values()].some(a => a.walking)))
+  ride || (!calm.matches && !broken && (party > seconds() || planes.length > 0 || switches.current || [...actors.values()].some(a => a.walking)))
 function frame() {
   timer = 0
   if (document.hidden) return
   // qui la stanza non si vede: niente disegni, si tiene aggiornata solo la scheda aperta
   if ((phone || small) && (!inside || away)) {
+    switches.drop()
     if (state && inside) followCard()
     if (pinned)
       timer = setTimeout(() => {
@@ -716,7 +760,9 @@ function frame() {
     if (!calm.matches && !broken) {
       idleLife(t)
       showOperations(t)
-      scenes.update(t)
+      // un cambio di cartellino dura poco: il capo e gli altri aspettano che sia finito
+      switches.update(t)
+      if (!switches.current) scenes.update(t)
       straighten()
       planes = planes.filter(p => t - p.born < p.time)
       for (const a of actors.values()) {
@@ -773,6 +819,8 @@ function draw(t) {
     cloth,
     copying: copying === null ? null : Math.min(1, (t - copying) / 3.2),
     looks,
+    held: switches.held,
+    tagOf: (...who) => switches.tagOf(...who),
     tables,
     problems,
     hovered,
@@ -862,6 +910,7 @@ function goTo(id, then) {
 }
 function arrive() {
   freeLadders()
+  switches.drop()
   state = null
   bodies = []
   actors.clear()
@@ -1309,6 +1358,8 @@ function readDemo() {
     demoStart = Date.now()
     state = null
     stillTower()
+    switches.drop()
+    used.clear()
     actors.clear()
   }
   const next = demoState((Date.now() - demoStart) / 1000, demoStart)
@@ -1320,6 +1371,7 @@ let shownAt = 0 // quando è arrivato l'ultimo stato mostrato bene
 /** La stanza riparte da capo con quello che c'è adesso. */
 function restart() {
   freeLadders()
+  switches.drop()
   state = null
   actors.clear()
   visitors.clear()
@@ -1387,6 +1439,8 @@ async function showState(next) {
 /** Nessuna risposta, o una che non si riesce a usare: si torna all'ultima buona, si dice e si continua a chiedere. */
 function lost(error, good, arrived) {
   stillTower()
+  steady = false
+  switches.drop()
   broken = true
   unusable = arrived
   if (arrived) {
@@ -1422,6 +1476,7 @@ const watchDensity = () =>
 watchDensity()
 calm.addEventListener('change', () => {
   if (calm.matches) stillTower()
+  switches.drop()
   if (state) {
     for (const a of actors.values()) {
       a.skip()
@@ -1451,7 +1506,9 @@ for (const event of ['contextlost', 'contextrestored'])
 document.addEventListener('visibilitychange', () => {
   // a scheda nascosta non arrivano dati: al ritorno il palazzo si mostra com'è
   stillTower()
+  steady = false
   if (document.hidden) {
+    switches.drop()
     if (timer < 0) cancelAnimationFrame(-timer)
     else clearTimeout(timer)
     timer = 0

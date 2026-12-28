@@ -48,6 +48,23 @@ export function movesBetween(before, after) {
   return moves
 }
 
+/** Più di così fra due dati è un vuoto, non un cambio visto accadere. */
+const GAP = 30000
+const accountOf = ({ instance, provider, account, color }) => ({ instance, provider, account, color })
+/**
+ * Chi ha cambiato fornitore o abbonamento fra due stati di fila dello stesso piano: elenco di { id, from, to }. Conta solo il
+ * codice `instance`: un nome o un colore nuovo non è un cambio, e nemmeno un codice che prima mancava.
+ */
+export function switchesBetween(before, after) {
+  if (!before?.floor || before.floor.id !== after?.floor?.id) return []
+  if (before.registry !== 'ok' || after.registry !== 'ok' || !(after.now - before.now < GAP)) return []
+  const was = new Map(before.team.map(p => [p.id, p]))
+  return after.team.flatMap(p => {
+    const old = was.get(p.id)
+    return old?.instance && p.instance && old.instance !== p.instance ? [{ id: p.id, from: accountOf(old), to: accountOf(p) }] : []
+  })
+}
+
 /** Una nascita o una riunione si recita solo se è di adesso: chi riapre una conversazione, o la pagina, non la rivede. */
 const JUST = 2 * 60000
 const originOf = (tower, f) => tower.floors.find(o => o.id === f.fork.from)

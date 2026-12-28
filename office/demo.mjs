@@ -89,6 +89,12 @@ const RING = 14,
     ['schermate', 152, 176],
     ['disegno', 200, 240],
   ]
+/** Chi cambia abbonamento: [chi, da quando, quale]. Il direttore, poi un agente, e uno su un altro piano. */
+const SWITCHING = [
+  ['regia', 7, 1],
+  ['disegno', 16, 0],
+  ['esportazione', 49, 3],
+]
 const task = (id, schedule, more) => ({
   id,
   title: T.demo.example(T.demo.tasks[id]),
@@ -139,7 +145,7 @@ function demoTower(t, base) {
     since: base - 6 * MIN,
     last: now - 2000,
     awaiting: null,
-    ...ACCOUNTS[p.id.length % 3],
+    ...ACCOUNTS[SWITCHING.find(([who, at]) => who === p.id && on(at))?.[2] ?? p.id.length % 3],
     model: T.demo.model,
     effort: 'medium',
     pulls: [],

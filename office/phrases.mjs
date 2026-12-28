@@ -12,6 +12,12 @@ export const joke = kind => {
   return list[turns[kind] % list.length]
 }
 
+/** I nomi di due abbonamenti, brevi; se non bastano a distinguerli si dice anche il fornitore. */
+export function accountNames(...two) {
+  const names = two.map(a => a.account || a.provider)
+  return names[0] === names[1] ? two.map(a => [a.provider, a.account].filter(Boolean).join(' ')) : names
+}
+
 /** I nomi delle prove sono lunghi: si va a capo fra una parola e l'altra. */
 const breakable = n => n.replace(/([.a-zà-ù])(?=[A-Z])|(\.)/g, '$&\u200b')
 const fallen = (count, names) => T.bubbles.fallen(count, names?.length ? breakable(names[0]) : '')

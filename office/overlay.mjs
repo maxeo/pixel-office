@@ -120,13 +120,13 @@ function limitHtml(l, now) {
   return `<div class="item"><div>${badge(l)} ${safe([l.provider, l.account].filter(Boolean).join(' '))}${ageOf(l, now) ? ` · <span class="warn">${ageOf(l, now)}</span>` : ''}</div>${rows.join('') || `<div class="small">${T.card.noLimits}</div>`}</div>`
 }
 /** Quello che dice il registro: da quanto, con chi, l'ultima attività e le PR. */
-function registryHtml(p, now) {
+function registryHtml(p, now, before) {
   if (!p.status) return ''
   const pulls = p.pulls
     .filter(x => x.url)
     .map(pullLink)
     .join(' ')
-  return `${p.from ? `<div class="item small">${T.card.cameFrom(safe(p.from.name))}</div>` : ''}<div class="item small">${p.since ? (T.card.since[p.status]?.(span(now - p.since), safe(person)) ?? '') : ''}${p.awaiting ? ` · ${T.card.awaiting(span(now - p.awaiting), safe(person))}` : ''}<br>${T.card.lastActivity(span(now - p.last))}<br>${badge(p)} ${safe([[p.provider, p.account].filter(Boolean).join(' '), p.model, p.effort && T.card.effort(p.effort)].filter(Boolean).join(' · '))}${pulls ? `<br>${T.card.linkedPulls}: ${pulls}` : ''}</div>${p.title && p.title !== p.name ? `<div class="item small">${T.card.conversation(safe(p.title))}</div>` : ''}`
+  return `${p.from ? `<div class="item small">${T.card.cameFrom(safe(p.from.name))}</div>` : ''}<div class="item small">${p.since ? (T.card.since[p.status]?.(span(now - p.since), safe(person)) ?? '') : ''}${p.awaiting ? ` · ${T.card.awaiting(span(now - p.awaiting), safe(person))}` : ''}<br>${T.card.lastActivity(span(now - p.last))}<br>${badge(p)} ${safe([[p.provider, p.account].filter(Boolean).join(' '), p.model, p.effort && T.card.effort(p.effort)].filter(Boolean).join(' · '))}${before ? `<br>${T.card.usedBefore(safe(before.name), span(now - before.at))}` : ''}${pulls ? `<br>${T.card.linkedPulls}: ${pulls}` : ''}</div>${p.title && p.title !== p.name ? `<div class="item small">${T.card.conversation(safe(p.title))}</div>` : ''}`
 }
 /** In breve, nella scheda di chi usa quell'abbonamento. */
 function leftHtml(state, p, now) {
@@ -245,7 +245,7 @@ export function forkLines({ fork }, now) {
   ].filter(Boolean)
 }
 /** Il contenuto della scheda di un elemento, o null se non c'è più. */
-export function cardOf(id, { state, people, bodies, problems, phases = [], visitors }, now) {
+export function cardOf(id, { state, people, bodies, problems, phases = [], visitors, used }, now) {
   const [kind, ...rest] = id.split(':'),
     key = rest.join(':')
   if (id === 'person:boss') {
@@ -270,7 +270,7 @@ export function cardOf(id, { state, people, bodies, problems, phases = [], visit
     const tasks = mine.map(b => b.task).filter(Boolean),
       open = problem && !tasks.some(t => t.item.failed)
     return `<h2>${safe(p.name)}</h2><div class="small">${safe(roleText(p, people))}${p.what ? ` · ${safe(p.what)}` : ''}</div><div class="work">${signOf(p, mine[0].work)}${safe(workText(state, p, mine[0].work, people))}</div>
-${p.role === 'lead' && state.floor?.fork ? `<div class="item small">${forkLines(state.floor, now).map(safe).join('<br>')}</div>` : ''}${p.browser ? `<div class="item small">${T.card.browser}: ${browserText(p.browser, now)}</div>` : ''}${registryHtml(p, now)}${tasks.map(t => taskHtml(t, now)).join('')}${leftHtml(state, p, now)}${open ? `<div class="item"><div class="small"><span class="sign bad">!</span> ${T.card.openError(safe(problem.text))}</div>${fallen(problem) || (problem.turn ? '' : `<div class="fallen">${T.card.buildFailed}</div>`)}</div>` : ''}${filesHtml(state, p, now)}`
+${p.role === 'lead' && state.floor?.fork ? `<div class="item small">${forkLines(state.floor, now).map(safe).join('<br>')}</div>` : ''}${p.browser ? `<div class="item small">${T.card.browser}: ${browserText(p.browser, now)}</div>` : ''}${registryHtml(p, now, used?.get(p.id))}${tasks.map(t => taskHtml(t, now)).join('')}${leftHtml(state, p, now)}${open ? `<div class="item"><div class="small"><span class="sign bad">!</span> ${T.card.openError(safe(problem.text))}</div>${fallen(problem) || (problem.turn ? '' : `<div class="fallen">${T.card.buildFailed}</div>`)}</div>` : ''}${filesHtml(state, p, now)}`
   }
   if (kind === 'limits')
     return state.limits?.length
@@ -358,6 +358,8 @@ export function clearBubbles() {
   bubbles.length = waiting.length = 0
 }
 export const bubbleCount = () => [...bubbles, ...waiting].filter(b => !b.keep).length
+/** Un fumetto nuovo dovrebbe aspettare: i posti sono tutti presi. */
+export const bubblesFull = () => bubbleCount() >= limit
 /** Se una figura ha già un fumetto, mostrato o in attesa. */
 export const hasBubble = key => bubbles.some(b => b.key === key) || waiting.some(b => b.key === key)
 export function updateBubbles(toPage, bounds, now, heads, seen) {

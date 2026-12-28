@@ -37,13 +37,15 @@ import {
 import { findPath } from './office/path.mjs'
 import { browsersOf, floorView, latestFloor, openProblems, peopleOf, placeBodies } from './office/scene.mjs'
 import { CUT, blocksOf, boxToPage, nearest, stripOf, toPage, toRoom, viewOf } from './office/blocks.mjs'
-import { compareStates, forksBetween, mergesBetween, movesBetween, operationsBetween, talkNews } from './office/events.mjs'
+import { compareStates, forksBetween, mergesBetween, movesBetween, operationsBetween, switchesBetween, talkNews } from './office/events.mjs'
 import { BossScenes, variantOf } from './office/boss.mjs'
+import { Switches } from './office/switches.mjs'
 import { Actor } from './office/actors.mjs'
 import { crewHtml, floorsOf, laddersOf } from './office/tower.mjs'
 import { chipOf, contrast, paint } from './office/sprites.mjs'
 import { drawLimits, isOver, paceOf, timeLeft, worstPace } from './office/furniture.mjs'
 import { alarmOf, hourText, leftText, scheduleText, whenText } from './office/schedule.mjs'
+import { accountNames } from './office/phrases.mjs'
 import { signBoxes } from './office/view.mjs'
 import { T, setLanguage, translate } from './lang/index.mjs'
 import { cardOf, forkLines, phaseLabel, renderChart, renderList } from './office/overlay.mjs'
@@ -1810,4 +1812,164 @@ test('le righe del palazzo: ogni progetto col suo nome una volta sola', () => {
   const names = t => demoState(t, NOW).tower.floors.map(f => f.id)
   assert.equal(names(23).length - names(25).length, 1)
   assert.equal(names(261).length - names(263).length, 1)
+})
+
+const UNO = { instance: 'x-1', provider: 'Claude', account: 'Uno', color: '#f2d35c' },
+  DUE = { instance: 'x-2', provider: 'Claude', account: 'Due', color: '#4a1d63' },
+  CODEX = { instance: 'x-3', provider: 'Codex', account: '', color: null }
+const crewOf = (team, more) => ({
+  registry: 'ok',
+  now: NOW,
+  floor: { id: 'f' },
+  team: Object.entries(team).map(([id, account]) => ({ id, status: 'works', ...account })),
+  ...more,
+})
+
+test('cambio di abbonamento: conta solo il codice, fra due stati buoni dello stesso piano', () => {
+  const found = (a, b, more, before) =>
+    switchesBetween(crewOf({ p: a }, before), crewOf({ p: b }, { now: NOW + 3000, ...more })).map(c => [c.id, c.from.account, c.to.instance])
+  assert.deepEqual(found(UNO, DUE), [['p', 'Uno', 'x-2']], 'anche fra due abbonamenti dello stesso fornitore')
+  assert.deepEqual(found(UNO, CODEX), [['p', 'Uno', 'x-3']])
+  assert.deepEqual(found(UNO, { ...UNO, account: 'Primo', color: '#ffffff' }), [], 'nome e colore non sono un cambio')
+  assert.deepEqual(found({ ...UNO, instance: '' }, UNO), [])
+  assert.deepEqual(found(UNO, { ...UNO, instance: '' }), [])
+  assert.deepEqual(found(UNO, DUE, { floor: { id: 'g' } }), [])
+  assert.deepEqual(found(UNO, DUE, { now: NOW + 60000 }), [], 'dopo un vuoto')
+  assert.deepEqual(found(UNO, DUE, {}, { registry: 'wait' }), [])
+  assert.deepEqual(switchesBetween(null, crewOf({ p: UNO })), [])
+  assert.deepEqual(switchesBetween(crewOf({}), crewOf({ p: UNO })), [], 'chi arriva adesso non ha cambiato')
+})
+
+function makeSwitches(...ids) {
+  const crew = new Map(ids.map((id, i) => [id, new Actor(id, { x: 60 + i * 60, y: 200, dir: 'down' })])),
+    said = [],
+    s = { crew, said, busy: new Set(), blocked: false, time: 0 }
+  s.switches = new Switches({
+    actor: id => crew.get(id) ?? null,
+    reduced: id => s.busy.has(id),
+    blocked: () => s.blocked,
+    tell: (id, from, to) => said.push(`${id}: ${from.account || from.provider}>${to.account || to.provider}`),
+    changed: () => {},
+  })
+  s.change = (id, from, to) => s.switches.add([{ id, from, to }])
+  /** Come la pagina: prima i cambi, poi le figure. Rende i cartellini visti, sulla scrivania o in mano. */
+  s.run = (seconds, own = {}) => {
+    const seen = []
+    for (let i = 0; i < seconds * 20; i++) {
+      s.time += 0.05
+      s.switches.update(s.time)
+      for (const a of crew.values()) a.update(0.05)
+      for (const id of crew.keys()) {
+        const desk = s.switches.tagOf(id, own[id] ?? DUE, true),
+          held = s.switches.held?.actor.id === id ? s.switches.held : null
+        assert.ok(!(desk && held), 'mai due cartellini insieme')
+        const now = `${id} ${desk ? `desk ${desk.instance}` : held ? `${held.move} ${held.tag.instance}` : '-'}`
+        if (!seen.includes(now) || now.endsWith('-')) seen.at(-1) !== now && seen.push(now)
+      }
+    }
+    return seen
+  }
+  return s
+}
+
+test('cambio di abbonamento: toglie il vecchio, mostra il nuovo e lo posa, in meno di cinque secondi', () => {
+  const s = makeSwitches('p')
+  s.change('p', UNO, DUE)
+  assert.equal(s.switches.tagOf('p', DUE, true), UNO, 'fino alla scena resta quello vecchio')
+  assert.deepEqual(s.run(5), ['p up x-1', 'p show x-1', 'p away x-1', 'p -', 'p out x-2', 'p wear x-2', 'p down x-2', 'p desk x-2'])
+  assert.deepEqual(s.said, ['p: Uno>Due'])
+  assert.ok(s.crew.get('p').settled)
+  assert.equal(s.switches.waiting.size, 0)
+})
+
+test('cambio di abbonamento: chi è occupato finisce, e se dura troppo cambia senza scena', () => {
+  const s = makeSwitches('p'),
+    a = s.crew.get('p')
+  let worked = false
+  a.act([{ pose: 'type', ms: 4000 }, { pose: 'stand', ms: 100, run: () => (worked = true) }])
+  s.change('p', UNO, DUE)
+  assert.deepEqual(s.run(3.8), ['p desk x-1'])
+  s.run(6)
+  assert.deepEqual([worked, s.said.length], [true, 1])
+  s.blocked = true
+  s.change('p', DUE, CODEX)
+  assert.deepEqual(s.run(29, { p: CODEX }), ['p desk x-2'])
+  assert.deepEqual(s.run(3, { p: CODEX }), ['p desk x-2', 'p desk x-3'])
+  assert.deepEqual(s.said, ['p: Uno>Due', 'p: Due>Codex'])
+  // con una build, o con meno movimento, cambia subito
+  s.busy.add('p')
+  s.change('p', CODEX, UNO)
+  assert.deepEqual(s.run(0.1, { p: UNO }), ['p desk x-1'])
+  assert.equal(s.said.at(-1), 'p: Codex>Uno')
+})
+
+test('cambio di abbonamento: conta l’ultimo, e chi torna indietro non recita', () => {
+  const s = makeSwitches('p')
+  s.blocked = true
+  s.change('p', UNO, DUE)
+  s.run(1)
+  s.change('p', DUE, CODEX)
+  s.blocked = false
+  s.run(5, { p: CODEX })
+  assert.deepEqual(s.said, ['p: Uno>Codex'])
+  // torna a quello di prima mentre lo sta ancora togliendo
+  s.change('p', CODEX, UNO)
+  s.run(1, { p: UNO })
+  s.change('p', UNO, CODEX)
+  assert.deepEqual(s.run(6, { p: CODEX }), ['p desk x-3'])
+  assert.equal(s.said.length, 1)
+  // cambia ancora quando il nuovo è già in mostra: prima finisce, poi un'altra scena
+  s.change('p', CODEX, UNO)
+  s.run(3.2, { p: UNO })
+  s.change('p', UNO, DUE)
+  s.run(8)
+  assert.deepEqual(s.said.slice(1), ['p: Codex>Uno', 'p: Uno>Due'])
+})
+
+test('cambio di abbonamento: più persone una per volta, e chi esce non lascia resti', () => {
+  const s = makeSwitches('a', 'b', 'c')
+  for (const id of s.crew.keys()) s.change(id, UNO, DUE)
+  s.run(1)
+  assert.deepEqual([...s.crew.values()].map(a => a.busy), [true, false, false])
+  // il primo esce a metà: niente fumetto, e tocca al secondo
+  s.switches.keep(new Set(['b', 'c']))
+  s.crew.get('a').leave()
+  s.crew.delete('a')
+  s.run(11)
+  assert.deepEqual(s.said, ['b: Uno>Due', 'c: Uno>Due'])
+  // una figura che sparisce da sola, e un altro lavoro che le toglie la scaletta
+  s.change('b', DUE, UNO)
+  s.run(1, { b: UNO })
+  s.crew.delete('b')
+  s.run(1)
+  s.change('c', DUE, UNO)
+  s.run(1, { c: UNO })
+  s.crew.get('c').skip()
+  s.run(1, { c: UNO })
+  assert.deepEqual([s.switches.waiting.size, s.switches.current, s.said.length], [0, null, 3], 'chi viene interrotto lo dice e basta')
+})
+
+test('cambio di abbonamento: cambiando piano o dopo un errore resta solo il cartellino giusto', () => {
+  const s = makeSwitches('a', 'b')
+  s.change('a', UNO, DUE)
+  s.change('b', UNO, DUE)
+  s.run(1)
+  s.switches.drop()
+  assert.deepEqual(s.run(8), ['a desk x-2', 'b desk x-2'])
+  assert.deepEqual([s.said, s.crew.get('a').hold], [[], null])
+})
+
+test('cambio di abbonamento: i nomi, la scheda e i momenti della Dimostrazione', () => {
+  assert.deepEqual(accountNames(UNO, CODEX), ['Uno', 'Codex'])
+  assert.deepEqual(accountNames({ provider: 'Claude', account: 'Casa' }, { provider: 'Codex', account: 'Casa' }), ['Claude Casa', 'Codex Casa'])
+  const at = (t, floor) => floorView(translate(demoState(t, NOW)), floor),
+    found = (t, floor) => switchesBetween(at(t - 1, floor), at(t, floor)).map(c => c.id)
+  assert.deepEqual([found(7, 'demo-casa'), found(49, 'demo-casa'), found(16, 'demo-cuffie')], [['regia'], ['esportazione'], ['disegno']])
+  for (let t = 1; t < DEMO_LENGTH; t++) if (![7, 49].includes(t) && !(t >= 56 && t <= 62)) assert.deepEqual(found(t, 'demo-casa'), [], `a ${t}`)
+  const state = at(10, 'demo-casa'),
+    people = peopleOf(state),
+    data = { state, people, bodies: placeBodies(state, people, []), problems: new Map() }
+  const used = new Map([['regia', { name: '<Tre>', at: state.now - 120000 }]])
+  assert.ok(cardOf('person:regia', { ...data, used }, state.now).includes(T.card.usedBefore('&lt;Tre&gt;', '2 min')))
+  assert.ok(!cardOf('person:regia', data, state.now).includes('&lt;Tre&gt;'))
 })

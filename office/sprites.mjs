@@ -202,7 +202,7 @@ function grid() {
 }
 
 /**
- * Una figura. `pose`: stand, type, tap, drink, cheer, angry, sheet, board; `frame` sceglie il fotogramma.
+ * Una figura. `pose`: stand, type, tap, drink, cheer, lift, angry, sheet, board; `frame` sceglie il fotogramma.
  * Di spalle le cose in mano non si vedono: stanno davanti, coperte dal corpo.
  * `look`: { shirt, hair, skin, pants, style, accessory, accent }.
  */
@@ -305,6 +305,12 @@ export function paint(look, { pose, dir, frame, small, talk }) {
     for (const ax of [4, 18]) {
       rect(ax, top - 4, 2, 6, shade)
       hand(ax, top - 6)
+    }
+  } else if (pose === 'lift') {
+    // le braccia tese a reggere qualcosa sopra la testa
+    for (const ax of [4, 18]) {
+      rect(ax, top - 9, 2, 11, shade)
+      hand(ax, top - 11)
     }
   } else if (angry) {
     arm(5, top + 1, trunk - 3)

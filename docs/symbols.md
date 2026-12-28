@@ -28,6 +28,7 @@ On a low and wide screen, such as a little display kept on beside you, the whole
 | Same person but smaller, with a "+" | the same agent with a second job |
 | Name plate with a golden edge | main agent; without the edge, a helper |
 | Two-letter tag on the desk | the subscription in use, in the colour chosen in T3 Code |
+| Tag raised above the head, then another one on the chest | is switching provider or subscription: puts the old tag away and puts the new one on; the bubble says from which to which, the card what was used before and how long ago it changed. During a build only the tag changes, with the bubble |
 | Raised hand and yellow bell | waiting for your answer |
 | Red "!" | an error still open |
 | Remote control in hand | using the T3 Code built-in browser |

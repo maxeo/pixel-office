@@ -29,6 +29,7 @@ Nella cartella `office/`:
 | `feed.mjs` | il giro dei dati, che riparte anche dopo un errore |
 | `events.mjs` | che cosa è cambiato fra due stati |
 | `boss.mjs` | le scene fra il capo, gli agenti, il fattorino e chi guida un piano nato da un altro |
+| `switches.mjs` | la scena di chi cambia fornitore o abbonamento: chi aspetta il suo turno e che cartellino si vede intanto |
 | `actors.mjs`, `path.mjs` | camminate, pose e percorsi |
 | `plan.mjs` | la pianta: misure, mobili, posti, passaggi |
 | `view.mjs` | un fotogramma: che cosa va davanti e che cosa dietro |
