@@ -75,11 +75,13 @@ test('senza nome i testi restano neutri; con il nome lo dicono', t => {
       T.tower.waiting(1, ''),
       T.tower.bossHere(''),
       T.bubbles.answering(''),
+      T.bubbles.bossOnPhone(''),
     ]
     for (const text of said) assert.ok(text && !/undefined|null|  |\bfor\b *$/.test(text), text)
     setLanguage(language, 'Sam')
-    assert.ok([T.page.calls('x', 'Sam'), T.card.bossIs('Sam'), T.tower.bossHere('Sam')].every(x => x.includes('Sam')))
+    assert.ok([T.page.calls('x', 'Sam'), T.bubbles.bossOnPhone('Sam'), T.tower.bossHere('Sam')].every(x => x.includes('Sam')))
     assert.ok(Array.from({ length: 8 }, () => joke('asks')).some(x => x.startsWith('Sam')))
+    assert.ok(Array.from({ length: 8 }, () => joke('boss')).some(x => x.startsWith('Sam')))
   }
 })
 

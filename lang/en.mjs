@@ -154,7 +154,7 @@ export const EN = {
       'Chief of staff',
     ],
     noProject: 'No project',
-    boss: 'Boss',
+    boss: 'CEO',
     courier: 'Courier',
   },
   cards: {
@@ -334,9 +334,9 @@ export const EN = {
     tasksPaused: n => `${n} paused`,
     onlyPaused: n => one(n, 'automation paused', 'automations paused'),
     tasksBad: 'last time it went wrong',
-    boss: 'Boss',
+    boss: 'CEO',
     bossIs: who =>
-      who ? `This is ${who}: drops by when writing to someone` : 'Whoever writes to the agents: drops by when a message arrives',
+      who ? 'Drops by when writing to someone' : 'Whoever writes to the agents: drops by when a message arrives',
     lastMessage: ago => `Last message ${ago} ago`,
     answering: name => `${name} is answering`,
     courier: 'The courier',
@@ -388,7 +388,7 @@ export const EN = {
   tower: {
     title: 'The tower',
     label: 'The tower: one floor per conversation',
-    bossHere: who => (who ? `Boss: the last floor ${who} wrote to` : 'Boss: the last message arrived here'),
+    bossHere: who => (who ? `${who}: this is the last floor written to` : 'CEO: the last message arrived here'),
     now: 'now',
     waiting: (n, who) =>
       who ? `${one(n, 'person', 'people')} waiting for ${who}` : `${one(n, 'person', 'people')} waiting for an answer`,
@@ -478,7 +478,7 @@ export const EN = {
     switched: (from, to) => `Switching from ${from} to ${to}`,
     movesTo: name => `I am moving to the floor "${name}"`,
     movedFrom: name => `I come from the floor "${name}"`,
-    bossOnPhone: 'Boss, on the phone',
+    bossOnPhone: who => `${who || 'CEO'}, on the phone`,
     answering: who => (who ? `Answering ${who}` : 'Writing the answer'),
     phoning: 'Talking to an agent',
     waiting: 'Waiting for them to be free',
@@ -549,7 +549,7 @@ export const EN = {
     asks: ['Quick question!', 'I have a doubt…', 'I need a yes or a no.'],
     errand: ['Here’s your task!', 'Right on time!', 'Sign here, please.'],
     alarm: ['Ring ring!', 'It’s time!', 'Wake up!'],
-    boss: ['Boss on the way!', 'Sit up straight!', 'I was just finishing…', 'Me? Working, of course.'],
+    boss: ['CEO on the way!', 'Sit up straight!', 'I was just finishing…', 'Me? Working, of course.'],
     chat: [
       'Another coffee?',
       'Mmm, good…',
@@ -560,6 +560,7 @@ export const EN = {
     ],
   },
   askByName: who => `${who}, a question!`,
+  bossByName: who => `${who} on the way!`,
   /** The made-up words of the Demo. */
   demo: {
     people: {

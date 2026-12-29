@@ -47,7 +47,7 @@ Tutte facoltative. Si copia `settings.example.json` in `settings.json` e si tien
 | Voce | A che cosa serve |
 |---|---|
 | `language` | `it` o `en`. Senza, la lingua del browser. |
-| `person` | Il nome di chi scrive agli agenti: «aspetta Sam» invece di «aspetta una risposta». |
+| `person` | Il nome di chi scrive agli agenti: «aspetta Sam» invece di «aspetta una risposta». È anche il nome di chi porta la corona; senza, è il «CEO». |
 | `registry` | Il registro di T3 Code. Di solito `~/.t3/userdata/statev2.sqlite`; vuoto per spegnerlo. |
 | `limits` | `folder`: i file di T3 Code con i consumi; `accounts`: quali mostrare, in ordine. Sul tabellone ce ne stanno sei. |
 | `floors` | Nomi più belli per i piani: codice della conversazione → nome. |

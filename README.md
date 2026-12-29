@@ -47,7 +47,7 @@ All optional. Copy `settings.example.json` to `settings.json` and keep only what
 | Entry | What it is for |
 |---|---|
 | `language` | `en` or `it`. Without it, the language of the browser. |
-| `person` | The name of whoever writes to the agents: "waiting for Sam" instead of "waiting for an answer". |
+| `person` | The name of whoever writes to the agents: "waiting for Sam" instead of "waiting for an answer". It is also the name of the person with the crown; without it, that is the "CEO". |
 | `registry` | The T3 Code database. Usually `~/.t3/userdata/statev2.sqlite`; empty to turn it off. |
 | `limits` | `folder`: the T3 Code files with the usage; `accounts`: which ones to show, in order. Six fit on the board. |
 | `floors` | Nicer names for the floors: conversation id → name. |

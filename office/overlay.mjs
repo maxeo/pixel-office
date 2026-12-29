@@ -258,7 +258,7 @@ export function cardOf(id, { state, people, bodies, problems, phases = [], visit
   if (id === 'person:boss') {
     const last = state.talk?.events.findLast(e => e.type === 'message'),
       busy = people.find(p => p.awaiting)
-    return `<h2>${T.card.boss}</h2><div class="small">${T.card.bossIs(safe(person))}</div>${last ? `<div class="item small">${T.card.lastMessage(span(now - last.at))}${busy ? ` · ${T.card.answering(safe(busy.name))}` : ''}</div>` : ''}`
+    return `<h2>${safe(person || T.card.boss)}</h2><div class="small">${T.card.bossIs(safe(person))}</div>${last ? `<div class="item small">${T.card.lastMessage(span(now - last.at))}${busy ? ` · ${T.card.answering(safe(busy.name))}` : ''}</div>` : ''}`
   }
   if (kind === 'person' && visitors?.has(key))
     return `<h2>${safe(visitors.get(key).short)}</h2><div class="small">${T.card.visitor}</div>`

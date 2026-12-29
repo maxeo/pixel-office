@@ -7,7 +7,8 @@ const turns = {}
 /** A giro, così la stessa battuta non esce due volte di fila. */
 export const joke = kind => {
   const own = T.jokes[kind],
-    list = kind === 'asks' && person ? [T.askByName(person), ...own.slice(1)] : own
+    byName = person && { asks: T.askByName, boss: T.bossByName }[kind],
+    list = byName ? [byName(person), ...own.slice(1)] : own
   turns[kind] = (turns[kind] ?? Math.floor(Math.random() * list.length)) + 1
   return list[turns[kind] % list.length]
 }

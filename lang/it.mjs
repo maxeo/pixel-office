@@ -158,7 +158,7 @@ export const IT = {
       'Capoprogetto',
     ],
     noProject: 'Senza progetto',
-    boss: 'Capo',
+    boss: 'CEO',
     courier: 'Fattorino',
   },
   cards: {
@@ -345,9 +345,9 @@ export const IT = {
     tasksPaused: n => `${n} in pausa`,
     onlyPaused: n => one(n, 'automazione in pausa', 'automazioni in pausa'),
     tasksBad: 'l’ultima volta è andata male',
-    boss: 'Capo',
+    boss: 'CEO',
     bossIs: who =>
-      who ? `È ${who}: passa quando scrive a qualcuno` : 'È chi scrive agli agenti: passa quando arriva un messaggio',
+      who ? 'Passa quando scrive a qualcuno' : 'È chi scrive agli agenti: passa quando arriva un messaggio',
     lastMessage: ago => `Ultimo messaggio ${ago} fa`,
     answering: name => `${name} sta rispondendo`,
     courier: 'Il fattorino',
@@ -399,7 +399,7 @@ export const IT = {
   tower: {
     title: 'Il palazzo',
     label: 'Il palazzo: un piano per conversazione',
-    bossHere: who => (who ? `Capo: qui ${who} ha scritto per ultimo` : 'Capo: l’ultimo messaggio è arrivato qui'),
+    bossHere: who => (who ? `${who}: ha scritto qui per ultimo` : 'CEO: l’ultimo messaggio è arrivato qui'),
     now: 'ora',
     waiting: (n, who) =>
       who
@@ -491,7 +491,7 @@ export const IT = {
     movedFrom: name => `Arrivo dal piano «${name}»`,
     published: project => (project ? `Pubblicato su GitHub: ${project}` : 'Pubblicato su GitHub'),
     switched: (from, to) => `Passo da ${from} a ${to}`,
-    bossOnPhone: 'Capo, al telefono',
+    bossOnPhone: who => `${who || 'CEO'}, al telefono`,
     answering: who => (who ? `Rispondo a ${who}` : 'Scrivo la risposta'),
     phoning: 'Parlo con un agente',
     waiting: 'Aspetto che si liberi',
@@ -561,7 +561,7 @@ export const IT = {
     asks: ['Una domanda!', 'Avrei un dubbio…', 'Mi serve un sì o un no.'],
     errand: ['Ecco il compito!', 'Consegna puntuale!', 'Una firma qui, grazie.'],
     alarm: ['Drin drin!', 'È l’ora!', 'Sveglia!'],
-    boss: ['Capo in arrivo!', 'Schiena dritta!', 'Stavo giusto finendo…', 'Io? Lavoravo, certo.'],
+    boss: ['CEO in arrivo!', 'Schiena dritta!', 'Stavo giusto finendo…', 'Io? Lavoravo, certo.'],
     chat: [
       'Un altro caffè?',
       'Mmm, buono…',
@@ -572,6 +572,7 @@ export const IT = {
     ],
   },
   askByName: who => `${who}, una domanda!`,
+  bossByName: who => `${who} in arrivo!`,
   /** Le parole inventate della Dimostrazione. */
   demo: {
     people: {

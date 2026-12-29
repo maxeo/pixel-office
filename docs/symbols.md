@@ -23,7 +23,7 @@ On a low and wide screen, such as a little display kept on beside you, the whole
 | Sign | Meaning |
 |---|---|
 | Grey-haired person in the room on the right | leads the floor. The title (Director, Team leader, Coordinator…) is fixed for each floor; a name written in `workers.json` wins |
-| Person with a crown | the boss: arrives when you write, leaves after the answer |
+| Person with a crown | you, with the name from the settings (`person`), or "CEO" if there is none: arrives when you write, leaves after the answer |
 | Courier with an orange cap | brings the task of an automation; if the agent is busy, waits |
 | Same person but smaller, with a "+" | the same agent with a second job |
 | Name plate with a golden edge | main agent; without the edge, a helper |

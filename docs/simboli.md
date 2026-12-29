@@ -23,7 +23,7 @@ Su uno schermo basso e largo, come un piccolo display da tenere acceso accanto, 
 | Segno | Significato |
 |---|---|
 | Omino coi capelli grigi nella stanza a destra | chi guida il piano. Il titolo (Direttore, Team leader, Coordinatore…) è fisso per ogni piano; un nome scritto in `workers.json` vince |
-| Omino con la corona | il capo: arriva quando scrivi tu, va via dopo la risposta |
+| Omino con la corona | sei tu, col nome scritto nelle impostazioni (`person`), o «CEO» se non c’è: arriva quando scrivi, va via dopo la risposta |
 | Fattorino col berretto arancione | porta il compito di un'automazione; se l'agente è occupato, aspetta |
 | Omino uguale ma più piccolo, col «+» | lo stesso agente con un secondo lavoro |
 | Targhetta col bordo dorato | agente principale; senza bordo, un aiutante |

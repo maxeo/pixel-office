@@ -558,7 +558,7 @@ function speak(actor, kind, fact) {
 
 // ---- il capo e gli altri
 
-const BOSS = { id: 'boss', short: T.people.boss, role: 'boss', copies: [] },
+const BOSS = { id: 'boss', short: person || T.people.boss, role: 'boss', copies: [] },
   BOSS_BODY = { id: 'boss', person: 'boss', double: false, task: null, work: 'boss', place: {} }
 const PHONE = { x: OFFICE.desk.x + 48, y: OFFICE.desk.y - 14 }
 const boss = () => actors.get('boss') ?? null
@@ -655,7 +655,7 @@ const scenes = new BossScenes({
   agent: present,
   joke: (actor, kind) => speak(actor, kind),
   dotsOnPhone: () =>
-    say({ ...DOTS, key: 'desk-phone', name: T.bubbles.bossOnPhone, color: BOSS_LOOK.shirt, anchor: () => PHONE }),
+    say({ ...DOTS, key: 'desk-phone', name: T.bubbles.bossOnPhone(person), color: BOSS_LOOK.shirt, anchor: () => PHONE }),
   phone: s => {
     deskPhone = s
   },
