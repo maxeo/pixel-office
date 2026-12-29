@@ -202,6 +202,8 @@ function demoTower(t, base) {
     title: T.demo.example(T.demo.floors[id].toLowerCase()),
     main: false,
     created: base - age * MIN,
+    // l'ultimo messaggio scritto a mano, a chi guida il piano o a un suo agente
+    called: base - age * MIN,
     at: now - 20 * MIN,
     snoozed: false,
     settled: false,
@@ -275,7 +277,7 @@ function demoTower(t, base) {
         helper('disegno', 'cuffie', 'works', working(1)),
         helper('misure', 'cuffie', ...(on(70) ? waits([], 70) : ['works', working(5)])),
       ],
-      { at: now - 3000 },
+      { at: now - 3000, called: on(184) ? base + 184000 : base - 2 * MIN },
     ),
     floor('ricette', 'recipes', 7000, [
       on(40, 150)
@@ -286,10 +288,12 @@ function demoTower(t, base) {
     ], {
       at: on(160, 252) ? base + 160000 : on(18) ? now : base - 90 * MIN,
       events: talk.filter(of('capo-ricette')),
+      called: talk.findLast(e => e.type === 'message' && of('capo-ricette')(e))?.at ?? base - 90 * MIN,
       woke: on(252) ? base + 252000 : on(18, 160) ? base + 18000 : null,
     }),
     floor('casa', 'example', 6000, team.filter(p => !travels(p)), {
       main: true,
+      called: talk.findLast(e => e.type === 'message' && !elsewhere(e))?.at ?? base - 5 * MIN,
       away: on(MOVE) ? ['sec-rest'] : [],
       at: now - 1000,
       events: [...(on(RING) ? [errand] : []), ...talk.filter(e => !elsewhere(e))].filter(e => now - e.at < 5 * MIN),
@@ -344,16 +348,17 @@ function demoTower(t, base) {
           ? lead('semine', 'works', { ...working(1), awaiting: awaiting('capo-semine'), since: base + WAKE * 1000 })
           : lead('semine', 'done', { since: base - 700 * MIN }),
       ],
-      { at: on(WAKE) ? now : base - 700 * MIN, events: talk.filter(of('capo-semine')), woke: on(WAKE) ? base + WAKE * 1000 : null },
+      { at: on(WAKE) ? now : base - 700 * MIN, called: talk.findLast(of('capo-semine'))?.at ?? base - 700 * MIN, events: talk.filter(of('capo-semine')), woke: on(WAKE) ? base + WAKE * 1000 : null },
     ),
   ]
   const moving = floor('garage', '', 4000, [lead('garage', 'done')], { at: base - 30 * MIN })
-  if (on(120)) open.push(floor('nuovo', 'club', -2, [lead('nuovo', 'works', working(2)), ...movers], { created: base + 120000, at: now }))
+  if (on(120)) open.push(floor('nuovo', 'club', -2, [lead('nuovo', 'works', working(2)), ...movers], { created: base + 120000, called: base + 120000, at: now }))
   const forkOf = (from, depth, more) => ({ from: `demo-${from}`, name: T.demo.floors[from], seed: 'demo-casa', depth, merged: null, merging: null, ...more })
   if (on(FORK))
     open.push(
       floor('nonni', 'example', 0, [lead('nonni', 'works', working(3))], {
         created: base + FORK * 1000,
+        called: base + FORK * 1000,
         at: now,
         fork: forkOf('casa', 1, {
           merging: on(MERGING, MERGED) ? base + MERGING * 1000 : null,
@@ -362,9 +367,9 @@ function demoTower(t, base) {
       }),
     )
   if (on(TWIN, CLOSE_TWIN))
-    open.push(floor('stampa', 'example', 0, [lead('stampa', 'works', working(4))], { created: base + TWIN * 1000, at: now, fork: forkOf('casa', 1) }))
+    open.push(floor('stampa', 'example', 0, [lead('stampa', 'works', working(4))], { created: base + TWIN * 1000, called: base + TWIN * 1000, at: now, fork: forkOf('casa', 1) }))
   if (on(GRANDCHILD))
-    open.push(floor('cornici', 'example', 0, [lead('cornici', 'works', working(6))], { created: base + GRANDCHILD * 1000, at: now, fork: forkOf('nonni', 2) }))
+    open.push(floor('cornici', 'example', 0, [lead('cornici', 'works', working(6))], { created: base + GRANDCHILD * 1000, called: base + GRANDCHILD * 1000, at: now, fork: forkOf('nonni', 2) }))
   // una conversazione si chiude: il suo piano sparisce e il conto in basso sale
   if (!on(CLOSE)) open.push(moving)
   return {
@@ -374,7 +379,7 @@ function demoTower(t, base) {
       task('posta', { type: 'fixed_time', time: '09:00', days: null }, { project: projects.recipes, next: nextAt(base, 9, 0) }),
       task('moduli', { type: 'webhook' }, { project: projects.club, last: base - 90 * MIN, result: 'succeeded', runs: 4 }),
     ],
-    boss: on(184) ? 'demo-cuffie' : 'demo-casa',
+    boss: on(184) ? 'demo-cuffie' : on(18, 62) ? 'demo-ricette' : 'demo-casa',
     ms: 0,
   }
 }

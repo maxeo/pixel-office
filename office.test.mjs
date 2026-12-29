@@ -45,7 +45,9 @@ import { ENTRANCES, LATE, LINGER, Shift, lateCall, entranceSteps, sheetAt } from
 import { INFLATE, PACK, Parcel, RISE } from './office/parcel.mjs'
 import { Switches } from './office/switches.mjs'
 import { Actor } from './office/actors.mjs'
-import { crewHtml, floorsOf, laddersOf, outside } from './office/tower.mjs'
+import { crewHtml, laddersOf, outside } from './office/tower.mjs'
+import { RISE as RISING, asideAt, hangAt, hookAt, raisedAt } from './office/hoist.mjs'
+import { Standing, floorsOf } from './office/order.mjs'
 import { WORKERS, chipOf, contrast, paint } from './office/sprites.mjs'
 import { drawLimits, isOver, paceOf, timeLeft, worstPace } from './office/furniture.mjs'
 import { alarmOf, hourText, leftText, scheduleText, whenText } from './office/schedule.mjs'
@@ -1523,7 +1525,7 @@ test('i piani nati da un altro stanno sopra al loro, e le scalette non si toccan
   const order = floors => floorsOf({ floors }).map(f => f.id)
   // a → b → d, a → c → e, a → f; x è di un'altra famiglia, nata in mezzo
   const all = [branch('a', 1), branch('b', 2, 'a'), branch('x', 3), branch('c', 4, 'a'), branch('d', 5, 'b', { depth: 2 }), branch('e', 6, 'c', { depth: 2 }), branch('f', 7, 'a')]
-  assert.deepEqual(order(all), ['x', 'f', 'e', 'c', 'd', 'b', 'a'])
+  assert.deepEqual(order(all), ['f', 'e', 'c', 'd', 'b', 'a', 'x'])
   const floors = floorsOf({ floors: all }),
     ladders = laddersOf(floors),
     names = l => [floors[l.bottom].id, l.stops.map(i => floors[i].id).join(''), l.lane]
@@ -1536,13 +1538,13 @@ test('i piani nati da un altro stanno sopra al loro, e le scalette non si toccan
   assert.deepEqual(laddersOf(floorsOf({ floors: merged })).map(l => l.stops.length), [1, 1, 2])
   // origine chiusa: niente scaletta, e i suoi restano vicini
   const closed = all.filter(f => f.id !== 'a')
-  assert.deepEqual(order(closed), ['x', 'f', 'e', 'c', 'd', 'b'])
+  assert.deepEqual(order(closed), ['f', 'e', 'c', 'd', 'b', 'x'])
   assert.deepEqual(laddersOf(floorsOf({ floors: closed })).map(l => l.lane), [0, 0])
   // in un altro progetto resta con quel progetto, senza scaletta che attraversi il palazzo
   const far = [branch('a', 1), { ...branch('b', 2, 'a'), project: 'q', projectAt: 2 }]
   assert.deepEqual([order(far), laddersOf(floorsOf({ floors: far }))], [['b', 'a'], []])
   // un giro impossibile nei dati non blocca niente
-  assert.doesNotThrow(() => order([branch('g', 1, 'g')]))
+  assert.deepEqual(order([branch('g', 1, 'g')]), ['g'])
 })
 
 test('il piano nato ha il colore della famiglia, più chiaro a ogni passo', () => {
@@ -2648,4 +2650,125 @@ test('piani fermi: la Dimostrazione ne mette via uno e ne riapre un altro', () =
   assert.ok(at(169).includes('demo-semine') && !at(171).includes('demo-semine'))
   const { floor } = floorView(translate(demoState(180, NOW)), 'demo-semine')
   assert.equal(variantOf(lateCall(floor, [], NOW + 180000).call.id).entrance, 'coffee')
+})
+
+// ---- l'ordine dei piani
+
+const MINUTE = 60000
+/** Un piano per le prove dell'ordine: minuti dall'ultima attività, e dall'ultima chiamata se c'è qualcuno che ha da fare. */
+const storey = (id, project, at, called, more) => ({
+  id,
+  project,
+  projectAt: project.charCodeAt(0),
+  created: 1,
+  at: NOW - at * MINUTE,
+  called: NOW - (called ?? 9999) * MINUTE,
+  idle: called === undefined,
+  people: [],
+  fork: null,
+  ...more,
+})
+const orderOf = (floors, ranks, now = NOW) =>
+  floorsOf({ floors }, ranks, now)
+    .map(f => f.id)
+    .join('')
+
+test('ordine: ricaricando la pagina i più recenti stanno in alto, dentro i progetti e fra i progetti', () => {
+  // fermi: conta l'ultima attività
+  assert.equal(orderOf([storey('a', 'p', 600), storey('b', 'p', 43)]), 'ba')
+  // accesi sopra i fermi, fra loro conta l'ultima chiamata e non l'attività
+  const all = [storey('a', 'p', 5), storey('b', 'p', 0, 90), storey('c', 'q', 1, 30), storey('d', 'q', 400), storey('e', 'r', 2), storey('f', 'r', 300)]
+  assert.equal(orderOf(all), 'cdbaef')
+  assert.equal(orderOf(all.toReversed()), 'cdbaef')
+  // chi ha appena finito resta ancora fra gli accesi, come la stanza che non si è ancora svuotata
+  assert.equal(orderOf([storey('a', 'p', 0.5), storey('b', 'p', 0, 9999)]), orderOf([storey('a', 'p', 0, 9999), storey('b', 'p', 0, 9999)]))
+  // nessun ricordo delle posizioni di prima
+  const s = new Standing()
+  s.reset([storey('a', 'p', 1, 5), storey('b', 'p', 1, 9)], NOW)
+  const later = [storey('a', 'p', 60), storey('b', 'p', 5)]
+  s.follow(later, NOW)
+  assert.equal(orderOf(later, s.ranks), 'ab')
+  s.reset(later, NOW)
+  assert.equal(orderOf(later, s.ranks), 'ba')
+})
+
+test('ordine: a pagina aperta sale solo chi si riaccende o riceve un messaggio, gli altri restano com’erano', () => {
+  const s = new Standing()
+  let floors = [storey('a', 'p', 0, 10), storey('b', 'p', 0, 20), storey('c', 'q', 0, 30), storey('d', 'q', 50), storey('e', 'r', 90)]
+  s.reset(floors, NOW)
+  const now = () => orderOf(floors, s.ranks),
+    change = (id, more) => (floors = floors.map(f => (f.id === id ? { ...f, ...more } : f)))
+  assert.equal(now(), 'abcde')
+  // mezz'ora di lavoro insieme: l'attività balla, i piani no
+  for (let i = 0; i < 600; i++) {
+    for (const id of ['a', 'b', 'c']) if ((i * 7 + id.charCodeAt(0)) % 3 === 0) change(id, { at: NOW + i * 3000 })
+    assert.deepEqual(s.follow(floors, NOW + i * 3000), [])
+    assert.equal(now(), 'abcde')
+  }
+  // uno finisce e si ferma: resta dov'è
+  change('a', { idle: true, at: NOW })
+  assert.deepEqual(s.follow(floors, NOW + 20 * MINUTE), [])
+  assert.equal(now(), 'abcde')
+  // un messaggio a c: sale col suo progetto; d gli resta sotto
+  change('c', { called: NOW + 21 * MINUTE })
+  assert.deepEqual(s.follow(floors, NOW + 21 * MINUTE), ['c'])
+  assert.equal(now(), 'cdabe')
+  assert.deepEqual(s.follow(floors, NOW + 21 * MINUTE), [], 'una volta sola')
+  // si riaccende e, anche se è chiamato da un'automazione
+  change('e', { idle: false, at: NOW + 22 * MINUTE })
+  assert.deepEqual(s.follow(floors, NOW + 22 * MINUTE), ['e'])
+  assert.equal(now(), 'ecdab')
+})
+
+test('ordine: col puntatore sul palazzo si aspetta, e chi compare trova posto senza spostare gli altri', () => {
+  const s = new Standing(),
+    a = storey('a', 'p', 0, 10),
+    b = storey('b', 'p', 60),
+    c = storey('c', 'q', 0, 30)
+  s.reset([a, b, c], NOW)
+  const called = [a, b, { ...c, called: NOW }]
+  assert.deepEqual(s.follow(called, NOW, true), [])
+  assert.equal(orderOf(called, s.ranks), 'abc')
+  // si riapre un piano di q: sta in cima a q, e q resta dov'è
+  const more = [...called, storey('d', 'q', 0, 0)]
+  assert.deepEqual(s.follow(more, NOW, true), [])
+  assert.equal(orderOf(more, s.ranks), 'abdc')
+  // il puntatore esce: adesso si sale
+  assert.deepEqual(s.follow(more, NOW).sort(), ['c', 'd'])
+  assert.match(orderOf(more, s.ranks), /^[cd]{2}ab$/)
+  // un piano fermo aperto per guardarlo va dove gli spetta; uno riacceso va dritto in cima
+  const idle = [...more, storey('e', 'p', 90)]
+  assert.deepEqual(s.follow(idle, NOW), [])
+  assert.match(orderOf(idle, s.ranks), /^[cd]{2}abe$/)
+  const woken = [...idle, storey('f', 'r', 0, 0)]
+  assert.deepEqual(s.follow(woken, NOW), [])
+  assert.match(orderOf(woken, s.ranks), /^f/)
+})
+
+test('ordine: due progetti con lo stesso nome restano due, e una famiglia sale tutta insieme', () => {
+  const twins = [storey('a', 'p', 5), { ...storey('b', 'p', 9), projectAt: 7 }, storey('c', 'p', 60)]
+  assert.equal(orderOf(twins), 'acb')
+  const fork = from => ({ fork: { from, seed: 'a', depth: 1, merged: null, merging: null } }),
+    family = [storey('a', 'p', 0, 1), storey('b', 'p', 80, undefined, fork('a')), storey('x', 'p', 0, 30)]
+  assert.equal(orderOf(family), 'bax', 'chi è nato da un altro gli sta sopra, anche se è più vecchio')
+})
+
+test('salita: il gancio scende, il piano sale davanti agli altri e si incastra; chi si chiude aspetta', () => {
+  assert.deepEqual([raisedAt(RISING.lift), raisedAt(RISING.top), asideAt(0), asideAt(RISING.top), hangAt(0), Math.round(hangAt(RISING.end) * 1e6)], [0, 1, 0, 1, 0, 0])
+  let last = 0
+  for (let t = 0; t <= RISING.end; t += 16) {
+    const y = 300 * (1 - raisedAt(t)) - hangAt(t)
+    if (t) assert.ok(Math.abs(y - last) < 8, `salto a ${t}`)
+    last = y
+    assert.ok(hookAt(t) >= 0 && hookAt(t) <= 1)
+  }
+  assert.ok(RISING.end <= 3000)
+  const s = site('p/a', 'q/b')
+  s.works.worth = () => true
+  s.row('b').slide = { by: 60, t: 0, lifted: true }
+  s.set(['q/b'])
+  s.run(RISING.end - 50)
+  assert.deepEqual([s.row('a').wreck, s.row('a').dark], [undefined, 0])
+  s.run(200)
+  assert.ok(s.row('b').slide === null && s.row('a').wreck > 0)
 })

@@ -4,6 +4,7 @@
 // Non c'è una scaletta di tempi: ogni pezzo va verso come deve essere, e aspetta chi viene prima. Così un dato nuovo a metà
 // cambia solo la direzione.
 
+import { RISE, asideAt, hangAt, raisedAt } from './hoist.mjs'
 import { FOLD, HASTE, goneAt } from './resting.mjs'
 import { AT, LATER, UNDO, fallOf, riseOf } from './wreck.mjs'
 
@@ -33,7 +34,15 @@ function openFor(height) {
  * ognuna salendo piano, e si spengono al contrario.
  */
 export const glowOf = (lit, i, windows) => smooth(clamp((lit - (i / windows) * 0.65) / 0.35))
-export const slideOf = row => (row.slide ? row.slide.by * (1 - smooth(row.slide.p)) : 0)
+/** Quanto una riga è ancora lontana dal suo posto, in pixel. Con l'argano (`t`) chi sale resta anche appeso un poco più su. */
+export const slideOf = ({ slide }) =>
+  !slide
+    ? 0
+    : slide.t === undefined
+      ? slide.by * (1 - smooth(slide.p))
+      : slide.lifted
+        ? slide.by * (1 - raisedAt(slide.t)) - hangAt(slide.t)
+        : slide.by * (1 - asideAt(slide.t))
 
 export class Works {
   /** Righe dall'alto: piani e intestazioni dei progetti, comprese quelle che si stanno chiudendo. */
@@ -156,15 +165,21 @@ export class Works {
     for (const s of this.sky) s.p += ms / (AT.end - AT.calm)
     this.sky = this.sky.filter(s => s.p < 1)
     busy ||= this.sky.length > 0
+    // una scena per volta: chi si chiude o si riapre aspetta che il piano sull'argano sia arrivato
+    const lifting = this.rows.some(r => r.slide?.lifted)
     for (const r of this.rows) {
       if (r.id !== undefined && !r.leaving && r.open === 1 && r.fold === undefined) r.lit = toward(r.lit, r.on ? 1 : 0, TIMES.light)
       if (r.slide) {
         busy = true
-        if ((r.slide.p += ms / TIMES.slide) >= 1) r.slide = null
+        if (r.slide.t === undefined ? (r.slide.p += ms / TIMES.slide) >= 1 : (r.slide.t += ms) >= RISE.end) r.slide = null
       }
       if (!r.leaving) {
         r.dark = 0
         delete r.fades
+        if (r.waking && lifting) {
+          busy = true
+          continue
+        }
         if (r.waking) {
           r.waking = false
           if (this.worth(r)) {
@@ -181,6 +196,8 @@ export class Works {
         if (r.wreck !== undefined) this.restore(r, ms)
         if (r.wreck !== undefined) busy = true
         else r.open = toward(r.open, 1, TIMES.open)
+      } else if (lifting && r.wreck === undefined && r.fold === undefined && !r.dark) {
+        busy = true
       } else if (r.id === undefined) {
         // l'intestazione si chiude col suo ultimo piano
         busy = true

@@ -6,6 +6,10 @@ import { floorView, isEmpty, peopleOf, placeBodies } from './scene.mjs'
 export const REST_HOURS = 3
 const REST = REST_HOURS * 3600000
 
+/** Segna su ogni piano se è vuoto (`idle`): lo dice una volta sola per dato, e lo usano ordine e piani fermi. */
+export function markIdle(raw) {
+  for (const f of raw.tower?.floors ?? []) f.idle = emptyFloor(raw, f.id)
+}
 /** Lo stesso criterio della stanza vuota, guardando un piano da fuori. */
 function emptyFloor(raw, id) {
   const state = floorView(raw, id)
@@ -17,7 +21,7 @@ function emptyFloor(raw, id) {
  */
 export function restingOf(raw, now, current) {
   const floors = raw?.tower?.floors ?? [],
-    out = floors.filter(f => now - f.at > REST && emptyFloor(raw, f.id)),
+    out = floors.filter(f => now - f.at > REST && (f.idle ?? emptyFloor(raw, f.id))),
     latest = out.length === floors.length && out.reduce((a, f) => (!a || f.at > a.at ? f : a), null)
   return new Set(out.filter(f => f !== latest && f.id !== current).map(f => f.id))
 }

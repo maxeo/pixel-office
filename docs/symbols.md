@@ -140,7 +140,7 @@ The diary on the wall lists the ones of the conversation. Green clock: on, with 
 
 ![The tower](images/tower.png)
 
-One floor for every open conversation, grouped by project. A click takes you to that floor. Of the closed ones there is only the number, at the bottom. When a conversation opens, the other floors make room and its floor appears; when it closes the workers come to take it down.
+One floor for every open conversation, grouped by project, the most recent at the top. A click takes you to that floor. Of the closed ones there is only the number, at the bottom. When a conversation opens, the other floors make room and its floor appears; when it closes the workers come to take it down.
 
 | Sign | Meaning |
 |---|---|
@@ -157,7 +157,18 @@ One floor for every open conversation, grouped by project. A click takes you to 
 | Workers with helmets and a crane | a conversation has just closed: its floor is going away |
 | "Idle floors" | floors where nothing has happened for over 3 hours; a click opens them again |
 | Porter with a cardboard box | is putting an idle floor away, or bringing it back |
+| Winch on the roof | a floor is going up to the top: it has woken up, or you have just written to it |
 | Front desk | automations without an open conversation |
+
+### The order of the floors
+
+When the page opens the order is worked out from scratch. At the top are the floors where someone has something to do, starting from the one you wrote to last; below are the idle ones, by last activity. A project sits where its highest floor sits. A floor born from another one stays right above it, even if the other is more recent.
+
+While the page is open the floors stay where they are: work alone does not move them, and a floor that stops does not go down. Only a floor that wakes up, or that you write to, goes up to the top, and the others make room. That is why after a while the order may differ from the one you get by reloading.
+
+![The winch takes a floor that has just been written to up to the top](images/rising.png)
+
+The winch on the roof lowers its hook, pulls the floor up and drops it into place: it takes less than three seconds. If the whole project has to go up, it goes up in one piece. If a floor is closing in the meantime, one of the two waits. While the pointer or the keyboard is on the floors nothing moves, until it leaves or half a minute goes by without moving. On a small display, or if the floor is not in view, the floors simply slide.
 
 ### A floor that goes away
 

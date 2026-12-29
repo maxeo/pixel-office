@@ -1,4 +1,4 @@
-// Il palazzo: un piano per conversazione aperta, dal più vecchio in basso. Si passa da un piano all'altro con un clic o con
+// Il palazzo: un piano per conversazione aperta, i più recenti in alto (`order.mjs`). Si passa da un piano all'altro con un clic o con
 // Invio.
 import { fill, safe, show, span } from '../cards.mjs'
 import { T, person } from '../lang/index.mjs'
@@ -6,6 +6,8 @@ import { alarmText, forkLines, taskLine } from './overlay.mjs'
 import { alarmOf } from './schedule.mjs'
 import { onForget } from './canvas.mjs'
 import { C, frame, tintOf, tintOfFloor } from './furniture.mjs'
+import { RISE, ROOF, drawHoist, swayAt } from './hoist.mjs'
+import { Standing, floorsOf, projectKey } from './order.mjs'
 import { drawShutter, drawStow } from './parcels.mjs'
 import { FOLD, REST_HOURS, shutAt, wayAt } from './resting.mjs'
 import { MARGIN, drawHole, drawWreck, facadeAt } from './crane.mjs'
@@ -31,34 +33,6 @@ export function outside(floor) {
     asks = floor.people.filter(p => p.status === 'asks'),
     errors = count('error')
   return { working, waiting, asks, errors, light: working || (waiting && !floor.snoozed) ? 'on' : 'dim' }
-}
-/**
- * I piani dal più alto, raccolti per progetto; progetti e piani stanno in ordine di nascita e non si spostano quando cambia
- * l'attività.
- */
-export const floorsOf = tower =>
-  withForks(
-    [...tower.floors].sort(
-      (a, b) =>
-        b.projectAt - a.projectAt ||
-        (a.project < b.project ? 1 : a.project > b.project ? -1 : 0) ||
-        b.created - a.created ||
-        (a.id < b.id ? 1 : -1),
-    ),
-  )
-/**
- * I piani di una famiglia stanno insieme, nel posto del più vecchio: ognuno subito sopra a quello da cui è nato. Restano vicini
- * anche se quello d'origine è chiuso.
- */
-function withForks(floors) {
-  const familyOf = f => `${f.project}|${f.fork?.seed ?? f.id}`,
-    families = Map.groupBy(floors, familyOf)
-  const tree = list => {
-    const here = new Set(list.map(f => f.id)),
-      above = f => [...list.filter(x => x.fork?.from === f.id).flatMap(above), f]
-    return list.filter(f => !here.has(f.fork?.from)).flatMap(above)
-  }
-  return floors.flatMap(f => (families.get(familyOf(f)).at(-1) === f ? tree(families.get(familyOf(f))) : []))
 }
 /**
  * Le scalette: una per ogni piano d'origine, che sale fino all'ultimo dei piani nati da lui e ha una sporgenza a ognuno. Chi è
@@ -185,32 +159,33 @@ function button(f, current, now) {
   return `<button type="button" class="floor ${o.light}" data-floor="${safe(f.id)}"${f.id === current ? ' aria-current="true"' : ''}><canvas width="${WIDTH}" height="${HEIGHT}" aria-hidden="true"></canvas><span class="plate"><b>${safe(f.name)}</b>${alarm.on ? `<i class="clock${alarm.bad ? ' late' : ''}" aria-hidden="true"></i>` : ''}<small>${f.people.length > 1 ? `${T.tower.agents(f.people.length)} · ` : ''}${f.pullCount ? `${+f.pullCount} PR · ` : ''}${o.working ? T.tower.atWork : o.waiting ? T.tower.onHold : ago(now - f.at)}</small></span><span class="crew">${crewHtml(f)}${forkLines(f, now).slice(f.fork?.merged ? 1 : 0).map(x => `<span>${safe(x)}</span>`).join('')}</span>${o.asks.length ? '<span class="sign asks" aria-hidden="true">?</span>' : o.errors ? '<span class="sign bad" aria-hidden="true">!</span>' : ''}<span class="sr">${safe(alarm.on ? `${words}, ${T.tower.tasksOn(alarm.on)}` : words)}</span></button>`
 }
 /** Le righe del palazzo dall'alto: le intestazioni dei progetti e i piani, senza quelli `resting`. */
-export function rowsOf(tower, current, now, resting = new Set()) {
-  const seen = new Map()
+export function rowsOf(tower, current, now, resting = new Set(), ranks = undefined) {
   let group = null,
     project,
     named = false
-  return floorsOf(tower).flatMap(f => {
+  return floorsOf(tower, ranks, now).flatMap(f => {
     const row = () => ({ key: `floor:${f.id}`, group, id: f.id, floor: f, on: outside(f).light === 'on', html: button(f, current, now) })
-    if (f.project !== project) {
-      project = f.project
+    if (projectKey(f) !== project) {
+      project = projectKey(f)
       named = false
-      // due progetti possono avere lo stesso nome; si contano anche se i loro piani non si vedono
-      seen.set(project, 1 + (seen.get(project) ?? 0))
-      group = `project:${seen.get(project)}:${project}`
+      group = `project:${project}`
     }
     if (resting.has(f.id)) return []
     if (named) return [row()]
     named = true
-    return [{ key: group, group, html: heading(project) }, row()]
+    return [{ key: group, group, html: heading(f.project) }, row()]
   })
 }
 
+/** Una riga che sta facendo qualcosa. */
+const moving = r => r.leaving || r.waking || r.open < 1 || r.fold !== undefined || r.wreck !== undefined || !!r.slide
+const standing = new Standing()
 const works = new Works(),
   scenes = new Map(), // piano che si smonta → la sua tela
   parcels = new Map(), // piano che si mette via, o che torna → la sua tela
   elements = new Map() // riga → il suo elemento
-let still = true, // la prossima volta il palazzo si mostra com'è, senza lavori
+let recount = true, // e l'ordine dei piani si rifà dai dati
+  still = true, // la prossima volta il palazzo si mostra com'è, senza lavori
   seen = false,
   frameAt = 0,
   frameId = 0,
@@ -218,7 +193,7 @@ let still = true, // la prossima volta il palazzo si mostra com'è, senza lavori
 const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
 /** Il prossimo dato può essere lontano da quello di prima: si mostra e basta. Quello che si sta muovendo finisce subito. */
 export function stillTower() {
-  still = true
+  still = recount = true
   if (frameId) settle()
 }
 /** La scaletta di un piano nuovo aspetta chi va ad aprirlo; `freeLadders` la lascia andare, tutte se non si dice quale. */
@@ -232,6 +207,11 @@ export function freeLadders(id) {
   start()
 }
 
+/** La parte di pagina dove si vede il palazzo: sul telefono scorre tutta, sotto l'intestazione. */
+const viewport = () =>
+  document.body.classList.contains('phone')
+    ? { top: $('bar').getBoundingClientRect().bottom, bottom: innerHeight }
+    : $('building').getBoundingClientRect()
 /**
  * Gli operai vengono se il piano si vede tutto. Sullo schermo piccolo ogni piano è una riga bassa: lì si spengono le luci e
  * basta, come per chi è diventato l'aiutante di un altro piano, che non si è chiuso davvero.
@@ -239,13 +219,10 @@ export function freeLadders(id) {
 works.worth = r => {
   if (!visible() || document.body.classList.contains('compact')) return false
   if (latest.tower.floors.some(f => f.people.some(p => p.id === r.id))) return false
-  const own = elements.get(r.key).getBoundingClientRect(),
+  const view = viewport(),
+    own = elements.get(r.key).getBoundingClientRect(),
     // chi torna dalla riga dei fermi non ha ancora la sua altezza
-    bottom = r.leaving ? own.bottom : own.top + elements.get(r.key).firstElementChild.offsetHeight,
-    // sul telefono scorre la pagina, sotto l'intestazione
-    view = document.body.classList.contains('phone')
-      ? { top: $('bar').getBoundingClientRect().bottom, bottom: innerHeight }
-      : $('building').getBoundingClientRect()
+    bottom = r.leaving ? own.bottom : own.top + elements.get(r.key).firstElementChild.offsetHeight
   return own.top >= view.top - 4 && bottom <= view.bottom + 4
 }
 
@@ -264,7 +241,10 @@ export const restingHtml = (floors, now) =>
 /** Chi ha scelto un piano dalla riga lo ritrova nel palazzo, col fuoco addosso. */
 let reveal = null
 function showPicked() {
-  if (reveal && works.row(reveal)) rowOf(reveal)?.scrollIntoView({ block: 'nearest', behavior: calm?.matches ? 'auto' : 'smooth' })
+  const row = reveal && works.row(reveal) && rowOf(reveal)
+  // finché il piano era nello scatolone il fuoco è rimasto sulla riga
+  if (row && [document.body, $('resting-sum')].includes(document.activeElement)) row.focus({ preventScroll: true })
+  row?.scrollIntoView({ block: 'nearest', behavior: calm?.matches ? 'auto' : 'smooth' })
   reveal = null
 }
 let counted = 0
@@ -272,8 +252,8 @@ let counted = 0
 function renderResting() {
   const coming = new Set(works.rows.filter(r => r.leaving).map(r => r.id)),
     floors = latest.tower.floors.filter(f => latest.resting.has(f.id) && !coming.has(f.id)),
-    moving = works.rows.some(r => r.fold !== undefined)
-  $('resting').hidden = !floors.length && !moving
+    boxes = works.rows.some(r => r.fold !== undefined)
+  $('resting').hidden = !floors.length && !boxes
   write('resting-sum', `${T.tower.resting}${floors.length ? ` · ${floors.length}` : ''}<small>${T.tower.restingFor(REST_HOURS)}</small>`)
   const picked = document.activeElement?.closest?.('#resting-list [data-floor]')?.dataset.floor
   write('resting-list', restingHtml(floors, latest.now))
@@ -281,8 +261,10 @@ function renderResting() {
   if (picked && document.activeElement?.dataset.floor !== picked) {
     const button = [...$('resting-list').querySelectorAll('[data-floor]')].find(b => b.dataset.floor === picked)
     if (button) button.focus({ preventScroll: true })
-    else if (latest.current === picked && works.row(picked)) rowOf((reveal = picked)).focus({ preventScroll: true })
-    else $('resting-sum').focus({ preventScroll: true })
+    else {
+      if (latest.current === picked && works.row(picked)) reveal = picked
+      $('resting-sum').focus({ preventScroll: true })
+    }
   }
   if (floors.length > counted && frameId) $('resting-sum').animate?.([{ translate: '0 0' }, { translate: '0 2px' }, { translate: '0 0' }], 260)
   counted = floors.length
@@ -294,15 +276,24 @@ function renderResting() {
  */
 export function renderTower(tower, current, now, resting = new Set()) {
   const fresh = tower !== latest?.tower,
-    all = floorsOf(tower),
+    held = !recount && (underHand() || works.rows.some(moving)),
+    // sotto le dita, o mentre si muove qualcosa, nessuno viene messo via: si aspetta
+    waits = new Set(held ? [...resting].filter(id => works.row(id) && !works.row(id).leaving) : [])
+  if (waits.size) resting = new Set([...resting].filter(id => !waits.has(id)))
+  const visibleNow = tower.floors.filter(f => !resting.has(f.id)),
+    here = new Set(visibleNow.map(f => f.id)),
+    // prima si finisce di chiudere chi se ne va, poi si riordina
+    risen = recount ? standing.reset(visibleNow, now) : standing.follow(visibleNow, now, held || works.rows.some(r => r.id !== undefined && !here.has(r.id))),
+    all = floorsOf(tower, standing.ranks, now),
     floors = all.filter(f => !resting.has(f.id)),
     // mentre non si vedeva, il palazzo può essere cambiato di molto
     jump = still || !seen || !visible() || document.hidden || !!calm?.matches
   works.brisk = !!latest && latest.current !== current
   latest = { tower, current, now, resting }
   seen = visible() && !document.hidden
+  if (fresh) recount = false
   if (fresh && seen) still = false
-  renderRows(rowsOf(tower, current, now, resting), laddersOf(floors, all).map(l => ({ origin: floors[l.bottom].id, lane: l.lane, stops: l.stops.map(i => floors[i].id) })), jump)
+  renderRows(rowsOf(tower, current, now, resting, standing.ranks), laddersOf(floors, all).map(l => ({ origin: floors[l.bottom].id, lane: l.lane, stops: l.stops.map(i => floors[i].id) })), jump, risen?.at(-1))
   // al piano terra, le automazioni che non hanno una conversazione fra i piani
   const lodge = tower.lodge ?? []
   $('lodge').hidden = !lodge.length
@@ -331,11 +322,13 @@ const visible = () => !!$('tower').offsetParent
 const elementOf = id => elements.get(`floor:${id}`)
 const rowOf = id => elementOf(id)?.firstElementChild
 /** Mette in pagina righe nuove e testi cambiati; chi era già lì resta lo stesso elemento, col suo fuoco. */
-function renderRows(rows, ladders, jump) {
+function renderRows(rows, ladders, jump, riser) {
   const list = $('floors'),
     focused = document.activeElement?.closest?.('#floors li'),
     before = new Map(works.rows.map(r => [r.key, elements.get(r.key).offsetTop + slideOf(r)])),
     moved = works.sync(rows, ladders, jump, latest.resting)
+  // il browser non deve correggere lo scorrimento quando le righe cambiano posto
+  if (moved) $('tower').classList.add('wrecking')
   let next = list.firstElementChild
   for (const r of works.rows) {
     let li = elements.get(r.key)
@@ -362,7 +355,29 @@ function renderRows(rows, ladders, jump) {
       const by = before.has(r.key) ? before.get(r.key) - elements.get(r.key).offsetTop : 0
       r.slide = by ? { by, p: 0 } : null
     }
+    const block = riser === undefined ? [] : risingWith(riser)
+    if (block.length && worthRise(block)) for (const r of works.rows) if (r.slide) r.slide = { by: r.slide.by, t: 0, lifted: block.includes(r) }
   }
+}
+/** Chi sale insieme a un piano: tutto il progetto se sale anche il suo nome, o i piani della sua famiglia. */
+function risingWith(id) {
+  const own = works.row(id),
+    up = r => r.slide?.by > 0
+  if (!own || !up(own) || works.rows.some(r => r.open < 1 || r.waking || r.fold !== undefined)) return []
+  const whole = works.rows.some(r => r.key === own.group && up(r))
+  return works.rows.filter(r => r.group === own.group && up(r) && (whole || Math.abs(r.slide.by - own.slide.by) < 1))
+}
+/** L'argano si muove se si vedono bene partenza e arrivo; se no, e sullo schermo piccolo, i piani scorrono e basta. */
+function worthRise(block) {
+  if (document.body.classList.contains('compact')) return false
+  const view = viewport(),
+    from = $('shaft').getBoundingClientRect().top + $('shaft').clientTop,
+    first = elements.get(block[0].key),
+    last = elements.get(block.at(-1).key)
+  return (
+    from + first.offsetTop >= view.top - 4 &&
+    from + last.offsetTop + last.offsetHeight + Math.max(...block.map(r => r.slide.by)) <= view.bottom + 4
+  )
 }
 /** Toglie dalla pagina le righe finite. */
 function prune() {
@@ -449,8 +464,15 @@ function size() {
       style.height = `${natural[i] * heightOf(r)}px`
       style.opacity = shownOf(r)
     }
-    const slide = slideOf(r)
-    if (slide || style.transform) style.transform = slide ? `translateY(${slide}px)` : ''
+    const slide = slideOf(r),
+      lifted = r.slide?.lifted
+    if (slide || style.transform) style.transform = slide || lifted ? `translate(${lifted ? swayAt(r.slide.t) : 0}px, ${slide}px)` : ''
+    if (lifted || r.lifted) {
+      // chi sale passa davanti agli altri
+      style.position = lifted ? 'relative' : ''
+      style.zIndex = lifted ? 1 : ''
+      r.lifted = !!lifted
+    }
   })
 }
 /** Un piano che si smonta: dopo il colpo vola via di lato, e il suo posto si chiude quando cadono quelli di sopra. */
@@ -481,7 +503,7 @@ function drawScenes() {
   // lo spazio in cima quando i piani cadono: così quelli sotto non si muovono. Il browser intanto non deve correggere lo scorrimento
   const gap = `${works.gap()}px`
   if ($('roof').style.marginTop !== gap) $('roof').style.marginTop = gap === '0px' ? '' : gap
-  $('tower').classList.toggle('wrecking', gap !== '0px' || active.length > 0)
+  $('tower').classList.toggle('wrecking', gap !== '0px' || active.length > 0 || works.rows.some(r => r.slide))
   const scale = active.length ? scaleOf() : 1
   for (const r of active) {
     let canvas = scenes.get(r.id)
@@ -519,9 +541,28 @@ function drawParcels() {
     drawStow(canvas.getContext('2d'), { t: r.fold, floor: r.floor, tall, alone: r.short, back: !r.leaving })
   }
 }
+let hoist = null
+/** L'argano, dal tetto fino al piano che sale. */
+function drawLift() {
+  const first = works.rows.find(r => r.slide?.lifted)
+  if (!first) {
+    hoist?.remove()
+    hoist = null
+    return
+  }
+  const scale = scaleOf(),
+    top = (elements.get(first.key).offsetTop + slideOf(first)) / scale
+  if (!hoist) {
+    hoist = $('shaft').appendChild(Object.assign(document.createElement('canvas'), { className: 'wreck', width: WIDE }))
+    hoist.height = Math.ceil(top) + ROOF + 12
+    hoist.style.top = `${-ROOF * scale}px`
+  }
+  drawHoist(hoist.getContext('2d'), { t: first.slide.t, top, sway: swayAt(first.slide.t) })
+}
 function place() {
   size()
   drawScenes()
+  drawLift()
   drawParcels()
   if (!visible()) return
   follow()
@@ -675,6 +716,26 @@ export function infoOf(f, now) {
   return `<b>${safe(f.name)}</b> <span>${safe(f.project)}</span>${f.title !== f.name ? `<div>${safe(f.title)}</div>` : ''}<div>${line}</div>${forkLines(f, now).map(x => `<div>${safe(x)}</div>`).join('')}${o.asks.length ? `<div class="warn">${safe(T.tower.asks(o.asks.map(p => p.short).join(', '), person))}</div>` : ''}${o.errors ? `<div class="bad">${T.tower.stopped(o.errors)}</div>` : ''}${f.tasks?.length ? `<div>${safe(alarmText(f.tasks, now))}</div>` : ''}`
 }
 
+/** Mouse o tastiera sui piani: finché ci sono, i piani non cambiano posto. Una freccia dimenticata lì non li ferma per sempre. */
+const PATIENCE = 30000,
+  hand = { pointer: 0, keys: 0 }
+const underHand = () => [hand.pointer, hand.keys].some(at => at && performance.now() - at < PATIENCE)
+/** I piani come stanno adesso nel palazzo, dall'alto. */
+export const shownFloors = () => works.rows.filter(r => r.id !== undefined && !r.leaving).map(r => r.floor)
+/** Il clic vale per il piano su cui si è premuto, anche se intanto sotto il dito ne è arrivato un altro. */
+export function listenPress(box, idOf, pick) {
+  let pressed = null
+  box.addEventListener('pointerdown', e => {
+    pressed = { id: idOf(e), at: performance.now() }
+  })
+  box.addEventListener('click', e => {
+    // da tastiera non si preme niente
+    const id = e.detail && pressed && performance.now() - pressed.at < 1500 ? pressed.id : idOf(e)
+    pressed = null
+    if (id) pick(id)
+  })
+}
+
 /** `pick` riceve il piano scelto. */
 export function setupTower(pick) {
   const list = $('floors'),
@@ -690,9 +751,11 @@ export function setupTower(pick) {
     box.addEventListener('pointerleave', () => point(null))
     box.addEventListener('focusin', e => point(idOf(e)))
     box.addEventListener('focusout', () => point(null))
-    box.addEventListener('click', e => {
-      const id = idOf(e)
-      if (id) pick(id)
-    })
+    listenPress(box, idOf, pick)
   }
+  for (const type of ['pointerenter', 'pointermove', 'pointerdown']) list.addEventListener(type, () => (hand.pointer = performance.now()))
+  for (const type of ['pointerleave', 'pointercancel']) list.addEventListener(type, () => (hand.pointer = 0))
+  list.addEventListener('keydown', () => (hand.keys = performance.now()))
+  list.addEventListener('focusin', e => e.target.matches(':focus-visible') && (hand.keys = performance.now()))
+  list.addEventListener('focusout', () => (hand.keys = 0))
 }

@@ -140,7 +140,7 @@ L'agenda sulla parete elenca quelle della conversazione. Orologino verde: attiva
 
 ![Il palazzo](images/palazzo.png)
 
-Un piano per ogni conversazione aperta, raccolti per progetto. Il clic porta a quel piano. Di quelle chiuse c'è solo il numero, in basso. Quando una conversazione si apre, gli altri piani fanno spazio e il suo compare; quando si chiude arrivano gli operai a smontarlo.
+Un piano per ogni conversazione aperta, raccolti per progetto, i più recenti in alto. Il clic porta a quel piano. Di quelle chiuse c'è solo il numero, in basso. Quando una conversazione si apre, gli altri piani fanno spazio e il suo compare; quando si chiude arrivano gli operai a smontarlo.
 
 | Segno | Significato |
 |---|---|
@@ -157,7 +157,18 @@ Un piano per ogni conversazione aperta, raccolti per progetto. Il clic porta a q
 | Operai col casco e gru | una conversazione si è appena chiusa: il suo piano se ne va |
 | «Piani fermi» | piani dove da più di 3 ore non succede niente; un clic li riapre |
 | Portinaio con lo scatolone | mette via un piano fermo, o lo riporta |
+| Argano sul tetto | un piano sale in cima: si è riacceso, o gli hai appena scritto |
 | Portineria | automazioni senza una conversazione aperta |
+
+### L'ordine dei piani
+
+Aprendo la pagina l'ordine si calcola da capo. In alto ci sono i piani dove c'è qualcuno che ha da fare, da quello a cui hai scritto per ultimo; sotto quelli fermi, dall'ultima attività. Un progetto sta dove sta il suo piano più in alto. Chi è nato da un altro piano gli resta subito sopra, anche se l'altro è più recente.
+
+A pagina aperta i piani restano dove sono: il lavoro da solo non li sposta, e chi si ferma non scende. Sale in cima solo quello che si riaccende o a cui scrivi, e gli altri gli fanno posto. Per questo dopo un po' l'ordine può essere diverso da quello che si vede ricaricando.
+
+![L'argano porta in cima un piano a cui si è appena scritto](images/salita.png)
+
+L'argano sul tetto cala il gancio, tira su il piano e lo incastra al suo posto: dura meno di tre secondi. Se il progetto intero deve salire, sale tutto insieme. Se intanto un piano si chiude, uno dei due aspetta. Mentre il puntatore o la tastiera è sui piani non si sposta niente, finché non si esce o non passa mezzo minuto senza muoversi. Su uno schermo piccolo, o se il piano non si vede, i piani scorrono e basta.
 
 ### Un piano che se ne va
 

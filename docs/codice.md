@@ -43,9 +43,11 @@ Nella cartella `office/`:
 | `canvas.mjs` | i disegni tenuti da parte: dove stanno e quando si rifanno |
 | `overlay.mjs`, `bubbles.mjs`, `phrases.mjs` | schede, fumetti ed elenco; le parole |
 | `schedule.mjs` | le automazioni a parole |
-| `tower.mjs` | il palazzo: ordine dei piani, scalette, corse in ascensore |
+| `tower.mjs` | il palazzo: righe, scalette, corse in ascensore |
 | `works.mjs` | i lavori al palazzo: piani che si aprono e si chiudono, scalette che si costruiscono e si ritirano, finestre che si accendono |
 | `wreck.mjs`, `crane.mjs` | lo smantellamento di un piano: che cosa succede a ogni istante, e i disegni |
+| `order.mjs` | l'ordine dei piani: da zero aprendo la pagina, poi sale solo chi viene chiamato |
+| `hoist.mjs` | la salita di un piano con l'argano: tempi e disegni |
 | `resting.mjs`, `parcels.mjs` | i piani fermi: quali sono, da quando (`REST_HOURS`), e la scenetta del portinaio, avanti e all'indietro |
 | `demo.mjs` | i dati finti della Dimostrazione |
 

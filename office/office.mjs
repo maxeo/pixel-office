@@ -51,12 +51,12 @@ import {
   zonesOf,
 } from './plan.mjs'
 import { TONE, accountNames, factOf, joke, operationText, remarksOf } from './phrases.mjs'
-import { restingOf } from './resting.mjs'
+import { markIdle, restingOf } from './resting.mjs'
 import { browsersOf, floorView, isEmpty, lastTouchOf, latestFloor, openProblems, peopleOf, phaseOf, placeBodies, tablesOf } from './scene.mjs'
 import { BOSS_LOOK, COURIER_LOOK, LEAD, looksOf } from './sprites.mjs'
 import { drawRide } from './furniture.mjs'
 import { forget, picture } from './canvas.mjs'
-import { animateTower, floorsOf, freeLadders, holdLadder, outside, renderTower, rideTower, setupTower, stillTower } from './tower.mjs'
+import { animateTower, freeLadders, holdLadder, listenPress, outside, renderTower, rideTower, setupTower, shownFloors, stillTower } from './tower.mjs'
 import { Parcel } from './parcel.mjs'
 import { Switches } from './switches.mjs'
 import { bodyBox, drawScene, signBoxes } from './view.mjs'
@@ -1080,7 +1080,7 @@ function showTower() {
 /** Va a un piano: l'indirizzo lo ricorda, così ricaricando si resta lì. `then` si esegue all'arrivo. */
 function goTo(id, then) {
   if (!raw || (id === floorId && !ride && inside)) return then?.()
-  const order = floorsOf(raw.tower).map(f => f.id),
+  const order = shownFloors().map(f => f.id),
     up = order.indexOf(id) < order.indexOf(floorId)
   floorId = id
   params.set('floor', id)
@@ -1098,7 +1098,7 @@ function goTo(id, then) {
   if (calm.matches || !state) {
     arrive()
     then?.()
-  } else ride = { from: seconds(), up, then, name: floorsOf(raw.tower).find(f => f.id === id)?.name ?? '' }
+  } else ride = { from: seconds(), up, then, name: raw.tower.floors.find(f => f.id === id)?.name ?? '' }
   showTower()
   wake()
 }
@@ -1463,7 +1463,7 @@ function renderCalls() {
 /** Sullo schermo piccolo, sotto la stanza: i piani in fila, se avanza posto. Non toglie niente alla stanza. */
 function renderStrip() {
   const strip = $('strip'),
-    floors = small && inside && raw.tower ? floorsOf(raw.tower).filter(f => !resting.has(f.id)) : [],
+    floors = small && inside && raw.tower ? shownFloors() : [],
     free = document.documentElement.clientHeight - $('bar').offsetHeight - layout.height - 4,
     { columns, rows, row, tall } = stripOf({ width: innerWidth, height: free, count: floors.length + 1 })
   strip.hidden = !floors.length || !rows
@@ -1492,10 +1492,11 @@ function renderStrip() {
       .join(''),
   )
 }
-$('strip').addEventListener('click', e => {
-  const id = e.target.closest('[data-floor]')?.dataset.floor
-  if (id) goTo(id)
-})
+listenPress(
+  $('strip'),
+  e => e.target.closest('[data-floor]')?.dataset.floor,
+  id => goTo(id),
+)
 $('full').addEventListener('click', () => document.documentElement.requestFullscreen().catch(() => {}))
 $('calls').addEventListener('click', e => {
   const b = e.target.closest('button')
@@ -1595,6 +1596,7 @@ async function showState(next) {
   // registro ritrovato, o risposte tornate dopo un vuoto: il palazzo si mostra com'è
   if (!hadTower || broken) stillTower()
   raw = next = translated
+  markIdle(raw)
   received = Date.now()
   broken = unusable = false
   opened = Math.min(opened, next.now)
@@ -1602,7 +1604,7 @@ async function showState(next) {
   document.body.classList.toggle('bare', !demo && next.registry === 'off' && !next.builds && !next.repository)
   if (next.tower) {
     // il piano si sceglie una volta sola, all'apertura; poi cambia solo se sparisce dal palazzo
-    const known = id => floorsOf(next.tower).some(f => f.id === id)
+    const known = id => next.tower.floors.some(f => f.id === id)
     const id = known(floorId) ? floorId : latestFloor(next.tower)
     if (id !== floorId) {
       // la conversazione che si guardava si è chiusa: sul telefono si torna al palazzo

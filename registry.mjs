@@ -393,7 +393,8 @@ export function buildFloors(rows, { settings = {}, team = [], branches = new Map
     )
   const boss = floors.map(f => ({ id: f.id, at: written(f) })).sort((a, b) => b.at - a.at)[0]
   return {
-    floors: floors.map(({ written, ...f }) => f),
+    // `called`: quando gli si è scritto l'ultima volta, a lui o a un suo agente; se mai, quando è nato
+    floors: floors.map(({ written: own, ...f }) => ({ ...f, called: Math.max(written({ ...f, written: own }), f.created ?? 0) })),
     lodge: tasks.filter(t => !at(t)).map(t => ({ ...taskOf(raw, t), closed: !!t.thread })),
     closed: raw.closed,
     boss: boss?.at ? boss.id : null,

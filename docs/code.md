@@ -43,9 +43,11 @@ In the `office/` folder:
 | `canvas.mjs` | the drawings kept aside: where they live and when they are redone |
 | `overlay.mjs`, `bubbles.mjs`, `phrases.mjs` | cards, bubbles and list; the words |
 | `schedule.mjs` | the automations in words |
-| `tower.mjs` | the tower: order of the floors, ladders, rides in the lift |
+| `tower.mjs` | the tower: rows, ladders, rides in the lift |
 | `works.mjs` | the works on the tower: floors that open and close, ladders that are built and taken down, windows that light up |
 | `wreck.mjs`, `crane.mjs` | the dismantling of a floor: what happens at every moment, and the drawings |
+| `order.mjs` | the order of the floors: from scratch when the page opens, then only a floor that is called goes up |
+| `hoist.mjs` | a floor going up on the winch: timings and drawings |
 | `resting.mjs`, `parcels.mjs` | idle floors: which ones, after how long (`REST_HOURS`), and the porter's scene, forwards and backwards |
 | `demo.mjs` | the made-up data of the demo |
 
