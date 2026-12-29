@@ -60,7 +60,7 @@ Le frasi in corsivo nei fumetti sono battute. Quelle in grassetto sono dati veri
 
 Se su un piano nessuno lavora, aspetta, chiede o è fermo per un errore, in stanza non c'è nessuno e la luce è bassa. La conversazione c'è ancora: chi guida il piano si trova in «Chi lavora con chi», e la sua scheda dice da quanto ha finito.
 
-Quando arriva un messaggio chi guida il piano entra di corsa e riaccende la luce. A volte frena troppo tardi e supera la scrivania, a volte perde i fogli e li raccoglie, a volte gli scappa il caffè, a volte in ascensore era girato dall'altra parte. Se il messaggio è una telefonata, il telefono squilla finché non arriva.
+Quando arriva un messaggio chi guida il piano entra di corsa e riaccende la luce. A volte frena troppo tardi e supera la scrivania, a volte perde i fogli e li raccoglie, a volte gli scappa il caffè, a volte in ascensore era girato dall'altra parte. Se il messaggio è una telefonata, il telefono squilla finché non arriva. Se intanto guardavi un altro piano e apri questo entro un minuto e mezzo, l'entrata la vedi lo stesso, una volta sola; se ha già finito il turno, chiesto qualcosa o dato errore, è già al suo posto.
 
 Finita la risposta restano tutti ancora un minuto, poi vanno all'ascensore; chi guida il piano esce per ultimo e spegne la luce. Se intanto arriva un messaggio torna indietro.
 
@@ -155,6 +155,8 @@ Un piano per ogni conversazione aperta, raccolti per progetto. Il clic porta a q
 | Omino con un foglio o una cartellina nel vano | va ad aprire un piano nuovo; o si riunisce al piano d'origine |
 | «?» giallo, «!» rosso | qualcuno ti aspetta; qualcuno è fermo per un errore |
 | Operai col casco e gru | una conversazione si è appena chiusa: il suo piano se ne va |
+| «Piani fermi» | piani dove da più di 3 ore non succede niente; un clic li riapre |
+| Portinaio con lo scatolone | mette via un piano fermo, o lo riporta |
 | Portineria | automazioni senza una conversazione aperta |
 
 ### Un piano che se ne va
@@ -164,6 +166,12 @@ Un piano per ogni conversazione aperta, raccolti per progetto. Il clic porta a q
 Le luci si spengono, gli operai portano via le finestre e buttano giù il muro, poi il capocantiere alza la paletta e la palla della gru fa volare via il piano. Quelli di sopra cadono al loro posto. Dura circa sette secondi. Se si chiudono più piani insieme la scena intera è una sola: agli altri pensa subito la gru. Se la conversazione riapre, gli operai rimettono tutto a posto.
 
 Succede solo se la conversazione si chiude mentre si guarda. Su uno schermo piccolo, o se il piano non si vede per intero, si spengono le luci e gli altri tornano vicini; chi ha chiesto meno movimento non vede nessuna animazione.
+
+### Piani fermi
+
+Un piano dove non lavora, aspetta o chiede nessuno, e dove non c'è un errore, dopo 3 ore dall'ultima attività esce dal palazzo e finisce nella riga «Piani fermi», in basso. Aprendola si legge nome, progetto e da quanto è fermo; con un clic si va al piano. Se un progetto ha solo piani fermi sparisce anche il suo nome. Il piano che si guarda resta al suo posto finché non se ne sceglie un altro, e se sono fermi tutti resta anche il più recente.
+
+Lo mette via il portinaio: tira giù la serranda, piega il piano in uno scatolone e ci scende sopra fino alla riga. Dura tre secondi e mezzo; se i piani sono di più la scena intera è una, gli altri vanno in fretta. Quando arriva un messaggio si vede il contrario: lo scatolone esce dalla riga, il piano si apre, si accendono le finestre e chi lo guida sale di corsa. Niente scena aprendo la pagina, su uno schermo piccolo, con meno movimento o se il piano non si vede per intero.
 
 ### Piani nati da altri
 

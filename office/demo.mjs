@@ -3,6 +3,7 @@
 // Ha la stessa forma di /state.json, coi codici da tradurre; i nomi inventati stanno in lang/.
 import { T, titleOf } from '../lang/index.mjs'
 import { variantOf } from './boss.mjs'
+import { REST_HOURS } from './resting.mjs'
 
 /** Come nel server: la fase di ogni passo. */
 const phaseOfStep = step => ({ compile: 'code', dex: 'package', package: 'package' })[step]
@@ -37,6 +38,7 @@ const CALLS = [
   [150, 'message', null, 'capo-ricette', { phone: false, after: 'leave' }],
   [160, 'reply', 'capo-ricette', null, { coffee: false }],
   [252, 'message', null, 'capo-ricette', { phone: true, entrance: 'skid' }],
+  [170, 'message', null, 'capo-semine', { phone: false, after: 'leave', entrance: 'coffee' }],
 ]
 const DOING = ['write', 'command', 'think', 'read', 'search', 'write', 'agent', 'tool']
 /** Chi c'è: codice, ruolo, chi l'ha chiamato e le sue cartelle. */
@@ -121,6 +123,9 @@ const PUSHING = [
   ['example', 34],
   ['example', 37],
 ]
+/** Un piano compie le tre ore da fermo sotto gli occhi di chi guarda, un altro ne esce. */
+const REST_AT = 66,
+  WAKE = 170
 const task = (id, schedule, more) => ({
   id,
   title: T.demo.example(T.demo.tasks[id]),
@@ -136,7 +141,7 @@ const task = (id, schedule, more) => ({
 })
 
 /** I progetti dal più vecchio, cioè dal più basso nel palazzo. */
-const ORDER = ['club', 'example', 'recipes', 'print', '']
+const ORDER = ['club', 'garden', 'example', 'recipes', 'print', '']
 /** Il palazzo della dimostrazione: un piano per ogni stato che può avere. */
 function demoTower(t, base) {
   const now = base + t * 1000,
@@ -150,7 +155,9 @@ function demoTower(t, base) {
     ...(from && { from }),
     ...(to && { to }),
   }))
-  const ofRecipes = e => (e.to ?? e.from) === 'capo-ricette'
+  const of = who => e => (e.to ?? e.from) === who,
+    /** Quello che succede sugli altri piani. */
+    elsewhere = e => ['capo-ricette', 'capo-semine'].some(who => of(who)(e))
   const floorOf = id => (id === 'regia' ? 'casa' : id.replace('capo-', ''))
   const awaiting = id => {
     const last = talk.findLast(e => (e.type === 'message' && e.to === id) || (e.type === 'reply' && e.from === id))
@@ -278,13 +285,14 @@ function demoTower(t, base) {
           : lead('ricette', 'done', { since: on(160) ? base + 160000 : base - 90 * MIN }),
     ], {
       at: on(160, 252) ? base + 160000 : on(18) ? now : base - 90 * MIN,
-      events: talk.filter(ofRecipes),
+      events: talk.filter(of('capo-ricette')),
+      woke: on(252) ? base + 252000 : on(18, 160) ? base + 18000 : null,
     }),
     floor('casa', 'example', 6000, team.filter(p => !travels(p)), {
       main: true,
       away: on(MOVE) ? ['sec-rest'] : [],
       at: now - 1000,
-      events: [...(on(RING) ? [errand] : []), ...talk.filter(e => !ofRecipes(e))].filter(e => now - e.at < 5 * MIN),
+      events: [...(on(RING) ? [errand] : []), ...talk.filter(e => !elsewhere(e))].filter(e => now - e.at < 5 * MIN),
       due: on(RING, START) ? [errand] : [],
       tasks: [
         task(
@@ -315,11 +323,29 @@ function demoTower(t, base) {
         task('soci', { type: 'interval', every: 60 * MIN }, { enabled: false }),
       ],
     }),
-    floor('vacanze', '', 2000, [lead('vacanze', 'done', { since: base - 300 * MIN })], {
+    floor('vacanze', '', 2000, [lead('vacanze', 'done', { since: base - 100 * MIN })], {
       snoozed: true,
-      at: base - 300 * MIN,
+      at: base - 100 * MIN,
       tasks: [task('voli', { type: 'interval', every: 720 * MIN }, { enabled: false })],
     }),
+    // fermi da molto: stanno nella riga in basso
+    ...[
+      ['orari', 'club', 2500, base - REST_HOURS * 60 * MIN + REST_AT * 1000],
+      ['etichette', 'example', 3500, base - 320 * MIN],
+      ['spesa', 'recipes', 5000, base - 1600 * MIN],
+      ['cartoline', 'print', 6500, base - 4500 * MIN],
+    ].map(([id, project, age, at]) => floor(id, project, age, [lead(id, 'done', { since: at })], { at })),
+    floor(
+      'semine',
+      'garden',
+      4500,
+      [
+        on(WAKE)
+          ? lead('semine', 'works', { ...working(1), awaiting: awaiting('capo-semine'), since: base + WAKE * 1000 })
+          : lead('semine', 'done', { since: base - 700 * MIN }),
+      ],
+      { at: on(WAKE) ? now : base - 700 * MIN, events: talk.filter(of('capo-semine')), woke: on(WAKE) ? base + WAKE * 1000 : null },
+    ),
   ]
   const moving = floor('garage', '', 4000, [lead('garage', 'done')], { at: base - 30 * MIN })
   if (on(120)) open.push(floor('nuovo', 'club', -2, [lead('nuovo', 'works', working(2)), ...movers], { created: base + 120000, at: now }))

@@ -72,6 +72,8 @@ T3 Code non dice se un fork va avanti per conto suo: la pagina non lo dice nemme
 
 Un messaggio conta come scritto dalla persona solo se il registro lo dice. Notifiche, automazioni e messaggi fra agenti no.
 
+**Quando un piano si riaccende.** Il registro non lo dice. Il server confronta una lettura con quella dopo: se per almeno un minuto nessuno aveva da fare e poi qualcuno comincia, tiene l'ora (`woke`), solo in memoria. Serve a far vedere l'entrata di chi guida il piano anche a chi lo apre entro 90 secondi. Se il server è appena partito, o fra le due letture è passato più di un quarto di minuto, non lo sa, e l'entrata non c'è.
+
 ## I push verso GitHub
 
 A ogni push riuscito git scrive una riga in `logs/refs/remotes/REMOTO/RAMO`, nella cartella git del progetto: è lì che la pagina lo vede, senza rete, senza lanciare git e senza leggere comandi.

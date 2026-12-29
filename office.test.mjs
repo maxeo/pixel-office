@@ -41,7 +41,7 @@ import { browsersOf, floorView, isEmpty, latestFloor, openProblems, peopleOf, pl
 import { CUT, blocksOf, boxToPage, nearest, stripOf, toPage, toRoom, viewOf } from './office/blocks.mjs'
 import { compareStates, forksBetween, mergesBetween, movesBetween, operationsBetween, publishedBetween, switchesBetween, talkNews } from './office/events.mjs'
 import { BossScenes, variantOf } from './office/boss.mjs'
-import { ENTRANCES, LINGER, Shift, entranceSteps, sheetAt } from './office/entrance.mjs'
+import { ENTRANCES, LATE, LINGER, Shift, lateCall, entranceSteps, sheetAt } from './office/entrance.mjs'
 import { INFLATE, PACK, Parcel, RISE } from './office/parcel.mjs'
 import { Switches } from './office/switches.mjs'
 import { Actor } from './office/actors.mjs'
@@ -56,7 +56,8 @@ import { T, setLanguage, translate } from './lang/index.mjs'
 import { cardOf, forkLines, phaseLabel, renderChart, renderList } from './office/overlay.mjs'
 import { TIMES, Works, glowOf, heightOf, shownOf, slideOf } from './office/works.mjs'
 import { AT, WIDE, ballAt, bitsAt, crewAt, dustAt, fallOf, fencesAt, flightOf, windowsAt } from './office/wreck.mjs'
-import { infoOf, lodgeOf, rowsOf } from './office/tower.mjs'
+import { infoOf, lodgeOf, restingHtml, rowsOf } from './office/tower.mjs'
+import { FOLD, HASTE, REST_HOURS, boxAt, goneAt, porterAt, restingOf, shutAt, wayAt } from './office/resting.mjs'
 import { looksOf } from './office/sprites.mjs'
 import * as cards from './cards.mjs'
 import { fit, textWidth } from './office/font.mjs'
@@ -1111,11 +1112,12 @@ test('i testi che arrivano da fuori non diventano mai HTML, e i link sono solo h
         whole = { ...scene, people: [p, { ...p, id: 'g', role: 'guest' }] }
       cards.show('floors', rowsOf(tower, BAD, NOW).map(r => r.html).join(''))
       cards.show('lodge-list', lodgeOf(tower.lodge, NOW))
+      cards.show('resting-list', restingHtml(tower.floors, NOW))
       cards.show('floor-info', infoOf(tower.floors[0], NOW))
       renderChart(whole, looksOf(whole.people))
       renderList({ ...whole, state: { ...state, floor: null } })
     })
-    for (const id of ['floors', 'lodge-list', 'floor-info', 'tree', 'list']) {
+    for (const id of ['floors', 'resting-list', 'lodge-list', 'floor-info', 'tree', 'list']) {
       assert.ok(pages[id]?.includes('&lt;img'), `${id} dice il testo`)
       assert.ok(!/<img/i.test(pages[id]), `${id}: ${pages[id]}`)
     }
@@ -2472,4 +2474,178 @@ test('stanza vuota: nella Dimostrazione si svuota e si riempie, e chi non c’è
     id = `person:${people[0].id}`
   assert.match(cardOf(id, { ...scene, absent: bodies }, NOW), /In stanza non c’è/)
   assert.doesNotMatch(cardOf(id, scene, NOW), /In stanza non c’è/)
+})
+
+// ---- piani fermi
+
+const HOUR = 3600000
+/** Un palazzo di piani [codice, stato, ore dall'ultima attività]. */
+const quiet = (...list) => ({
+  ...makeState(),
+  builds: false,
+  tower: {
+    floors: list.map(([id, status, hours, more], i) => ({
+      id,
+      name: id,
+      project: 'p',
+      projectAt: 1,
+      created: i,
+      at: NOW - hours * HOUR,
+      main: false,
+      people: [agent(`capo-${id}`, status, { role: 'lead', parent: null })],
+      events: [],
+      due: [],
+      tasks: [],
+      ...more,
+    })),
+  },
+})
+const restingIds = (raw, current, now = NOW) => [...restingOf(raw, now, current)]
+
+test('piani fermi: solo quelli vuoti da più di tre ore, mai quello che si guarda', () => {
+  assert.equal(REST_HOURS, 3)
+  const raw = quiet(['a', 'done', 2.9], ['b', 'done', 3.1], ['c', 'done', 50], ['d', 'works', 0])
+  assert.deepEqual(restingIds(raw, 'd'), ['b', 'c'])
+  assert.deepEqual(restingIds(raw, 'c'), ['b'], 'quello che si guarda resta')
+  assert.deepEqual(restingIds(raw, 'd', NOW + 0.2 * HOUR), ['a', 'b', 'c'])
+  for (const status of ['works', 'agents', 'queued', 'waits', 'asks', 'error'])
+    assert.deepEqual(restingIds(quiet(['a', status, 900], ['b', 'works', 0]), 'b'), [], status)
+  // basta un agente che ha ancora da fare
+  const helped = quiet(['a', 'done', 9], ['b', 'works', 0])
+  helped.tower.floors[0].people.push(agent('uno', 'asks'))
+  assert.deepEqual(restingIds(helped, 'b'), [])
+  // tutti fermi: resta il più recente, e quello che si guarda
+  const all = quiet(['a', 'done', 9], ['b', 'done', 5], ['c', 'done', 7])
+  assert.deepEqual(restingIds(all, 'c'), ['a'])
+  assert.deepEqual(restingIds(all, 'b'), ['a', 'c'])
+  assert.deepEqual(restingIds({ ...raw, tower: null }, 'a'), [])
+})
+
+test('piani fermi: il progetto senza piani visibili sparisce, e le scalette restano sensate', () => {
+  const tower = { floors: [...quiet(['a', 'done', 1], ['b', 'done', 9]).tower.floors, { ...quiet(['c', 'done', 9]).tower.floors[0], project: 'q', projectAt: 2 }] },
+    keys = resting => rowsOf(tower, 'a', NOW, new Set(resting)).map(r => r.key)
+  assert.equal(keys([]).length, 5)
+  assert.equal(keys(['c']).length, 3)
+  assert.deepEqual(keys(['b', 'c']).length, 2)
+  assert.ok(keys([]).includes(keys(['b', 'c'])[0]), 'il nome del progetto resta la stessa riga')
+  // a → b → d → g, a → f: con b fermo, la scaletta di d non finisce sulla corsia di quella di a
+  const all = floorsOf({ floors: [branch('a', 1), branch('b', 2, 'a'), branch('d', 3, 'b'), branch('g', 4, 'd'), branch('f', 5, 'a')] }),
+    shown = all.filter(f => f.id !== 'b'),
+    ladders = laddersOf(shown, all)
+  assert.deepEqual(ladders.map(l => shown[l.bottom].id).sort(), ['a', 'd'])
+  assert.notEqual(ladders[0].lane, ladders[1].lane)
+  // con l'origine ferma la sua scaletta non c'è
+  assert.deepEqual(laddersOf(all.filter(f => f.id !== 'a'), all).map(l => l.stops.length), [1, 1])
+})
+
+/** Un palazzo dove si mette via e si riapre: `put` dice chi c'è e chi è fermo. */
+function storing(...ids) {
+  const s = site(...ids)
+  s.works.worth = () => true
+  s.put = (here, stowed, on = []) => {
+    const rows = here.flatMap((name, i) => {
+      const [group, id] = name.split('/')
+      return [...(here.findIndex(n => n.startsWith(`${group}/`)) === i ? [{ key: group, group }] : []), { key: name, group, id, on: on.includes(id) }]
+    })
+    s.works.sync(rows, [], false, new Set(stowed))
+  }
+  return s
+}
+
+test('piani fermi: il portinaio mette via un piano, senza operai né gru', () => {
+  const s = storing('p/a', 'q/b')
+  s.put(['p/a'], ['b'])
+  let last = 0
+  s.run(1000, () => assert.ok(s.row('b').wreck === undefined && s.row('b').fold > last - 1 && ((last = s.row('b').fold), true)))
+  assert.equal(heightOf(s.row('b')), 1, 'finché scende la serranda il posto resta')
+  s.run(FOLD.end - 1100)
+  assert.ok(s.row('b') && !s.works.rows.some(r => r.key === 'q'), 'il nome del progetto se ne va con lui')
+  s.run(300)
+  assert.deepEqual(s.keys(), ['p', 'p/a'])
+  assert.equal(s.run(16), false)
+  // chi chiude davvero chiama gli operai, anche se ce n'è uno che si mette via
+  const c = storing('p/a', 'p/b', 'p/c')
+  c.put(['p/a'], ['b'])
+  c.run(100)
+  assert.ok(c.row('b').fold > 0 && c.row('c').wreck > 0)
+})
+
+test('piani fermi: un messaggio a metà fa tornare indietro, e le finestre si accendono solo alla fine', () => {
+  const s = storing('p/a', 'p/b')
+  s.put(['p/a'], ['b'])
+  s.run(2000)
+  s.put(['p/a', 'p/b'], [], ['b'])
+  const at = s.row('b').fold
+  s.run(200)
+  assert.ok(s.row('b').fold < at && s.row('b').lit === 0)
+  s.run(6000, () => s.row('b').fold !== undefined && assert.equal(s.row('b').lit, 0))
+  assert.deepEqual([s.row('b').fold, s.row('b').lit, heightOf(s.row('b'))], [undefined, 1, 1])
+})
+
+test('piani fermi: la riapertura è la scena al contrario, poi le luci; più insieme, una sola intera', () => {
+  const s = storing('p/a')
+  s.put(['p/a'], ['b', 'c'])
+  s.put(['p/a', 'p/b', 'p/c'], [], ['b', 'c'])
+  s.run(16)
+  assert.ok(heightOf(s.row('b')) < 0.01)
+  assert.deepEqual([s.row('b').short, s.row('c').short], [false, true])
+  let lit = false
+  s.run(9000, () => {
+    lit ||= s.row('b').lit > 0
+    if (lit) assert.equal(s.row('b').fold, undefined)
+  })
+  assert.ok(lit && s.row('b').woke, 'chi lo guida arriva dopo')
+  // senza vederlo si apre e basta; aprendo la pagina è già tutto a posto
+  const low = storing('p/a')
+  low.works.worth = () => false
+  low.put(['p/a'], ['b'])
+  low.put(['p/a', 'p/b'], [], ['b'])
+  low.run(500)
+  assert.ok(low.row('b').fold === undefined && low.row('b').open < 1 && low.row('b').lit === 0)
+  low.works.finish(low.height)
+  assert.deepEqual([low.row('b').lit, low.run(16)], [1, false])
+})
+
+test('piani fermi: serranda, scatolone e portinaio si muovono senza salti', () => {
+  assert.deepEqual([shutAt(0), shutAt(FOLD.shut), goneAt(FOLD.shut), goneAt(FOLD.slide), wayAt(FOLD.fold), wayAt(FOLD.slide)], [0, 1, 0, 1, 0, 1])
+  let box, man
+  for (let t = 0; t <= FOLD.end; t += 16) {
+    const b = boxAt(t, 61, 79),
+      m = porterAt(t, 61, 79)
+    if (b && box) for (const k of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(b[k] - box[k]) < 10, `${k} a ${t}`)
+    if (man) assert.ok(Math.hypot(m.x - man.x, m.y - man.y) < 6, `portinaio a ${t}`)
+    box = b
+    man = m
+  }
+  assert.ok(box.y >= 79, 'alla fine è tutto dietro la riga')
+  assert.ok(FOLD.end / HASTE.pace < 1500)
+})
+
+test('entrata in ritardo: solo se il piano si è riacceso da poco, e chi lo guida è ancora a quel turno', () => {
+  const woke = NOW - 30000,
+    floor = (status, more = {}, lead = {}) => ({
+      woke,
+      events: [{ id: 'm1', type: 'message', to: 'capo', at: woke - 1500 }],
+      people: [agent('capo', status, { role: 'lead', since: woke - 1000, ...lead })],
+      ...more,
+    })
+  assert.equal(lateCall(floor('works'), [], NOW).call.id, 'm1')
+  assert.ok(lateCall(floor('queued'), [], NOW))
+  assert.equal(lateCall(floor('works', { events: [] }), [], NOW).call, undefined)
+  assert.equal(lateCall(floor('works'), [], woke + LATE * 1000), null)
+  assert.equal(lateCall(floor('works', { woke: null }), [], NOW), null, 'non si sa')
+  for (const status of ['done', 'asks', 'error', 'waits', 'agents']) assert.equal(lateCall(floor(status), [], NOW), null, status)
+  assert.equal(lateCall(floor('works', {}, { since: NOW - 5000 }), [], NOW), null, 'è già un altro turno')
+  const answered = { events: [{ id: 'r1', type: 'reply', from: 'capo', at: NOW - 9000 }] }
+  assert.equal(lateCall(floor('works', answered), [], NOW), null)
+  assert.equal(lateCall(floor('works'), [{ task: { item: { start: woke - 60000 } } }], NOW), null, 'c’era una build')
+})
+
+test('piani fermi: la Dimostrazione ne mette via uno e ne riapre un altro', () => {
+  const at = t => restingIds(translate(demoState(t, NOW)), 'demo-casa', NOW + t * 1000).sort()
+  assert.deepEqual(at(5), ['demo-cartoline', 'demo-etichette', 'demo-semine', 'demo-spesa'])
+  assert.ok(!at(65).includes('demo-orari') && at(67).includes('demo-orari'))
+  assert.ok(at(169).includes('demo-semine') && !at(171).includes('demo-semine'))
+  const { floor } = floorView(translate(demoState(180, NOW)), 'demo-semine')
+  assert.equal(variantOf(lateCall(floor, [], NOW + 180000).call.id).entrance, 'coffee')
 })

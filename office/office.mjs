@@ -3,7 +3,7 @@ import { headline, safe, show, why } from '../cards.mjs'
 import { NAME, T, fillPage, person, translate } from '../lang/index.mjs'
 import { Actor, SPEED } from './actors.mjs'
 import { BossScenes, variantOf } from './boss.mjs'
-import { HURRY, Shift, entranceSteps, exitSteps } from './entrance.mjs'
+import { lateCall, HURRY, Shift, entranceSteps, exitSteps } from './entrance.mjs'
 import { blocksOf, boxToPage, nearest, toPage as pageOf, stripOf, toRoom, viewOf } from './blocks.mjs'
 import { compareStates, doneKey, forksBetween, mergesBetween, movesBetween, operationsBetween, publishedBetween, switchesBetween, talkNews } from './events.mjs'
 import { createFeed } from './feed.mjs'
@@ -51,6 +51,7 @@ import {
   zonesOf,
 } from './plan.mjs'
 import { TONE, accountNames, factOf, joke, operationText, remarksOf } from './phrases.mjs'
+import { restingOf } from './resting.mjs'
 import { browsersOf, floorView, isEmpty, lastTouchOf, latestFloor, openProblems, peopleOf, phaseOf, placeBodies, tablesOf } from './scene.mjs'
 import { BOSS_LOOK, COURIER_LOOK, LEAD, looksOf } from './sprites.mjs'
 import { drawRide } from './furniture.mjs'
@@ -167,6 +168,11 @@ function apply(next, moves = new Map()) {
   if (first || !shift.away) lampOn = !shift.away
   if (first) lamp = +lampOn
   if (back) for (const b of bodies) turnBack(actors.get(b.id), onStage)
+  const late = lateEntrance(first)
+  if (late) {
+    lampOn = false
+    lamp = 0
+  }
   const alive = new Set(bodies.map(b => b.id))
   for (const a of actors.values())
     if (a.id !== 'boss' && a.id !== 'courier' && !visitors.has(a.id) && !alive.has(a.id) && !a.leaving && !a.packing) {
@@ -183,7 +189,8 @@ function apply(next, moves = new Map()) {
   for (const b of bodies) {
     const spot = spotOf(b.place)
     let a = actors.get(b.id)
-    if (!a || a.leaving || a.packing) actors.set(b.id, (a = new Actor(b.id, first || calm.matches || (returning.has(b.id) && !onStage) ? spot : (a ?? DOOR))))
+    const enters = late && b.id === lead()?.id
+    if (!a || a.leaving || a.packing) actors.set(b.id, (a = new Actor(b.id, enters ? DOOR : first || calm.matches || (returning.has(b.id) && !onStage) ? spot : (a ?? DOOR))))
     const p = people.find(p => p.id === b.person),
       comes = returning.has(b.id) && !a.guest,
       fresh = !a.guest && !comes && !first && !b.double && p.status,
@@ -191,7 +198,8 @@ function apply(next, moves = new Map()) {
     a.guest = p
     if (move) moveIn(a, spot, move, boxes++)
     if (comes && onStage) b.id === lead()?.id ? rushIn(a, spot, call) : a.act([{ pose: 'stand', ms: 2500 + behind++ * 800, hidden: true }, { go: spot }])
-    a.place(spot, first || calm.matches || (comes && !onStage))
+    if (enters) rushIn(a, spot, late.call)
+    a.place(spot, (first && !enters) || calm.matches || (comes && !onStage))
     // un agente nuovo entra dall'ascensore e si presenta
     if (fresh && !move) {
       const hello = () => speak(a, 'hello', p.role === 'lead' ? p.name : `${p.name}: ${p.title}`)
@@ -230,6 +238,28 @@ let lamp = 1, // quanta luce c'è in stanza, da 0 a 1
   gag = null
 const setGag = (kind, left = 0) => {
   gag = kind && { kind, left, since: gag?.kind === kind ? gag.since : seconds() }
+}
+/** Le riaccensioni già viste, coi soli tempi: ricaricando la pagina l'entrata non si ripete. */
+const SEEN = 'pixel-office:seen'
+let seenWakes = []
+try {
+  seenWakes = JSON.parse(sessionStorage.getItem(SEEN)) ?? []
+} catch {
+  /* senza memoria della scheda si ricomincia */
+}
+/** Il piano si è riacceso mentre si guardava altrove, e chi lo guida arriva adesso: una volta sola per riaccensione. */
+function lateEntrance(first) {
+  const { floor } = state,
+    shows = inside && !document.hidden && !((phone || small) && away)
+  if (!floor?.woke || !shows || seenWakes.includes(floor.woke)) return null
+  // chi è già in stanza lo vede entrare subito, o ha visto che c'era
+  seenWakes = [...seenWakes.slice(-19), floor.woke]
+  try {
+    sessionStorage.setItem(SEEN, JSON.stringify(seenWakes))
+  } catch {
+    /* vale finché la pagina è aperta */
+  }
+  return first && !calm.matches ? lateCall(floor, bodies, state.now) : null
 }
 /** Chi guida il piano arriva di corsa; senza un messaggio (si è mosso un suo agente) arriva e basta. */
 function rushIn(a, spot, call) {
@@ -1040,6 +1070,13 @@ addEventListener('popstate', () => {
   if (moved) floorId = floor
   if (!settle() && moved && raw) arrive()
 })
+/** I piani fermi da molto; se il server non risponde il tempo non passa. */
+let resting = new Set()
+function showTower() {
+  const now = broken ? raw.now : stateNow()
+  resting = restingOf(raw, now, floorId)
+  renderTower(raw.tower, floorId, stateNow(), resting)
+}
 /** Va a un piano: l'indirizzo lo ricorda, così ricaricando si resta lì. `then` si esegue all'arrivo. */
 function goTo(id, then) {
   if (!raw || (id === floorId && !ride && inside)) return then?.()
@@ -1062,7 +1099,7 @@ function goTo(id, then) {
     arrive()
     then?.()
   } else ride = { from: seconds(), up, then, name: floorsOf(raw.tower).find(f => f.id === id)?.name ?? '' }
-  renderTower(raw.tower, floorId, stateNow())
+  showTower()
   wake()
 }
 function arrive() {
@@ -1426,7 +1463,7 @@ function renderCalls() {
 /** Sullo schermo piccolo, sotto la stanza: i piani in fila, se avanza posto. Non toglie niente alla stanza. */
 function renderStrip() {
   const strip = $('strip'),
-    floors = small && inside && raw.tower ? floorsOf(raw.tower) : [],
+    floors = small && inside && raw.tower ? floorsOf(raw.tower).filter(f => !resting.has(f.id)) : [],
     free = document.documentElement.clientHeight - $('bar').offsetHeight - layout.height - 4,
     { columns, rows, row, tall } = stripOf({ width: innerWidth, height: free, count: floors.length + 1 })
   strip.hidden = !floors.length || !rows
@@ -1494,10 +1531,10 @@ function refresh() {
   if (!$('empty').hidden) $('empty-why').textContent = `${why(raw)} ${T.page.emptyHelp}`
   if (raw?.tower) {
     // nel palazzo le finestre stanno a grandezza doppia solo se ci sta tutto
-    const { floors } = raw.tower,
+    showTower()
+    const floors = raw.tower.floors.filter(f => !resting.has(f.id)),
       projects = new Set(floors.map(f => f.project))
-    document.body.classList.toggle('roomy', small && innerHeight >= 120 + 46 * floors.length + 21 * projects.size)
-    renderTower(raw.tower, floorId, stateNow())
+    document.body.classList.toggle('roomy', small && innerHeight >= (resting.size ? 148 : 120) + 46 * floors.length + 21 * projects.size)
     renderCalls()
     renderStrip()
   }

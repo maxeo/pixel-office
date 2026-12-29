@@ -72,6 +72,8 @@ T3 Code does not say whether a fork goes on by itself, so the page does not say 
 
 A message counts as written by the person only if the database says so. Notifications, automations and messages between agents do not.
 
+**When a floor wakes up.** The registry does not say it. The server compares one reading with the next: if for at least a minute nobody had anything to do and then someone starts, it keeps the time (`woke`), in memory only. It is used to show the entrance of whoever leads the floor to someone who opens it within 90 seconds. If the server has just started, or more than a quarter of a minute went by between the two readings, it does not know, and there is no entrance.
+
 ## Pushes to GitHub
 
 At every successful push git writes a line in `logs/refs/remotes/REMOTE/BRANCH`, in the git folder of the project: that is where the page sees it, with no network, without running git and without reading commands.

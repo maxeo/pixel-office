@@ -60,7 +60,7 @@ Sentences in italics in the bubbles are jokes. The ones in bold are real data.
 
 If nobody on a floor is working, waiting, asking or stopped by an error, there is no one in the room and the light is low. The conversation is still there: whoever leads the floor is in "Who works with whom", and the card says how long ago the work ended.
 
-When a message arrives, whoever leads the floor runs in and turns the light back on: sometimes braking too late and overshooting the desk, sometimes dropping the papers and picking them up, sometimes losing hold of the coffee, sometimes facing the wrong way in the lift. If the message is a phone call, the phone keeps ringing until someone gets there.
+When a message arrives, whoever leads the floor runs in and turns the light back on: sometimes braking too late and overshooting the desk, sometimes dropping the papers and picking them up, sometimes losing hold of the coffee, sometimes facing the wrong way in the lift. If the message is a phone call, the phone keeps ringing until someone gets there. If you were looking at another floor and open this one within a minute and a half, you still see the entrance, once; if the turn is already over, or there is a question or an error, they are already at the desk.
 
 After the answer everyone stays for another minute, then goes to the lift; whoever leads the floor is the last one out and turns off the light. If a message arrives in the meantime, they come back.
 
@@ -155,6 +155,8 @@ One floor for every open conversation, grouped by project. A click takes you to 
 | Person with a sheet or a folder in the shaft | is going to open a new floor; or is merging back into the original one |
 | Yellow "?", red "!" | someone is waiting for you; someone is stopped by an error |
 | Workers with helmets and a crane | a conversation has just closed: its floor is going away |
+| "Idle floors" | floors where nothing has happened for over 3 hours; a click opens them again |
+| Porter with a cardboard box | is putting an idle floor away, or bringing it back |
 | Front desk | automations without an open conversation |
 
 ### A floor that goes away
@@ -164,6 +166,12 @@ One floor for every open conversation, grouped by project. A click takes you to 
 The lights go off, the workers carry the windows away and knock down the wall, then the foreman raises the sign and the crane's ball sends the floor flying. The ones above drop into place. It takes about seven seconds. If several floors close together there is only one full scene: the crane deals with the others straight away. If the conversation opens again, the workers put everything back.
 
 It happens only if the conversation closes while you are watching. On a small display, or if the floor is not fully in view, the lights go off and the others move back together; with reduced motion there is no animation at all.
+
+### Idle floors
+
+A floor where nobody is working, waiting or asking, and with no error, leaves the tower 3 hours after its last activity and goes into the "Idle floors" line at the bottom. Open the line to read its name, its project and how long it has been idle; a click takes you to the floor. If a project has only idle floors its name goes away too. The floor you are looking at stays in place until you choose another one, and if all of them are idle the most recent one stays as well.
+
+The porter puts it away: he pulls the shutter down, folds the floor into a cardboard box and rides it down to the line. It takes three and a half seconds; if there are several floors there is one full scene and the others are quick. When a message arrives you see the opposite: the box comes out of the line, the floor opens, the windows light up and whoever leads it runs up. There is no scene when the page opens, on a small display, with reduced motion, or if the floor is not fully in view.
 
 ### Floors born from others
 

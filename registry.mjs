@@ -1,6 +1,7 @@
 // Dal registro di T3 Code ai piani del palazzo: chi c'è, chi l'ha chiamato, che cosa fa e chi scrive a chi. Le righe le legge
 // registry.py.
 import { spawn } from 'node:child_process'
+import { LINGER } from './office/entrance.mjs'
 
 const MIN = 60000
 /** Chi ha finito resta ancora un po', poi saluta ed esce. */
@@ -398,6 +399,34 @@ export function buildFloors(rows, { settings = {}, team = [], branches = new Map
     boss: boss?.at ? boss.id : null,
     strays: raw.strays,
     ms: raw.ms,
+  }
+}
+
+/** Più di così fra una lettura e l'altra, e non si sa che cosa è successo in mezzo. */
+const GAP = 15000
+/**
+ * Quando un piano fermo si è riacceso: il registro non lo dice, si vede guardando una lettura dopo l'altra. Conta solo se
+ * nessuno aveva da fare da almeno `LINGER`, cioè se la stanza si era svuotata; se non si stava guardando non si sa.
+ */
+export class Wakes {
+  seen = new Map()
+  readAt = 0
+
+  /** `at` è l'ora della lettura; la stessa lettura non si conta due volte. */
+  look(floors, at) {
+    if (at !== this.readAt) {
+      const before = at - this.readAt > GAP ? new Map() : this.seen
+      this.readAt = at
+      this.seen = new Map(
+        floors.map((f, i) => {
+          const was = before.get(f.id)
+          if (f.people.every(p => p.status === 'done')) return [f.id, { idle: was ? (was.idle ?? at) : f.at, woke: null }]
+          // un tempo diverso per ogni piano: serve anche a riconoscere la riaccensione
+          return [f.id, { idle: null, woke: was?.idle && at - was.idle >= LINGER * 1000 ? at + i : (was?.woke ?? null) }]
+        }),
+      )
+    }
+    return floors.map(f => ({ ...f, woke: this.seen.get(f.id)?.woke ?? null }))
   }
 }
 

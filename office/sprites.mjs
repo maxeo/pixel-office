@@ -182,6 +182,18 @@ export const COURIER_LOOK = {
   accent: '#d9822b',
 }
 
+/** Il portinaio, che mette via i piani fermi. */
+export const PORTER_LOOK = {
+  id: 'porter',
+  shirt: '#8a3f4b',
+  hair: '#c9c4b8',
+  skin: '#e6b48c',
+  pants: '#2f3440',
+  style: 'cap',
+  accessory: '',
+  accent: '#8a3f4b',
+}
+
 /** Gli operai che smontano un piano, col casco giallo; chi comanda ha quello bianco. */
 const worker = (id, shirt, skin, accent = '#f7c62f') => ({ id: `worker-${id}`, shirt, hair: '#3a2a22', skin, pants: '#34506e', style: 'cap', accessory: 'helmet', accent })
 export const WORKERS = {

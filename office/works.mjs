@@ -4,6 +4,7 @@
 // Non c'è una scaletta di tempi: ogni pezzo va verso come deve essere, e aspetta chi viene prima. Così un dato nuovo a metà
 // cambia solo la direzione.
 
+import { FOLD, HASTE, goneAt } from './resting.mjs'
 import { AT, LATER, UNDO, fallOf, riseOf } from './wreck.mjs'
 
 /** Quanto dura ogni cosa, in millesimi di secondo. */
@@ -14,7 +15,8 @@ const smooth = p => p * p * (3 - 2 * p)
 const clamp = x => Math.max(0, Math.min(1, x))
 
 /** Quanto è alto un piano, da 0 a 1: lo spazio si apre prima che il piano compaia. */
-export const heightOf = row => (row.wreck === undefined ? smooth(clamp(row.open / 0.75)) : 1 - fallOf(row.wreck))
+export const heightOf = row =>
+  row.fold !== undefined ? 1 - goneAt(row.fold) : row.wreck === undefined ? smooth(clamp(row.open / 0.75)) : 1 - fallOf(row.wreck)
 export const shownOf = row => (row.wreck === undefined ? clamp((row.open - 0.4) / 0.6) : 1)
 /** Quanto un piano deve essere aperto per essere alto così: il contrario di `heightOf`. */
 function openFor(height) {
@@ -46,6 +48,10 @@ export class Works {
    * chi vede la pagina, una volta sola per piano.
    */
   worth = () => false
+  /** I piani nella riga di quelli fermi: chi ci va si piega in uno scatolone, chi ne esce fa la strada al contrario. */
+  stowed = new Set()
+  /** È stato chi guarda a cambiare piano: si fa in fretta. */
+  brisk = false
   /** Il vuoto lasciato in cima da una scena annullata dopo il colpo, che si richiude. */
   sky = []
 
@@ -56,13 +62,18 @@ export class Works {
    * Come deve diventare il palazzo. `next` sono le righe { key, group, id } dall'alto, `ladders` { origin, lane, stops } coi
    * piani d'arrivo dall'alto. Con `now` è subito così, senza lavori. Rende vero se le righe rimaste hanno cambiato ordine.
    */
-  sync(next, ladders, now = false) {
+  sync(next, ladders, now = false, stowed = new Set()) {
+    const before = this.stowed
+    this.stowed = stowed
     const old = new Map(this.rows.map(r => [r.key, r])),
       keys = new Set(next.map(r => r.key)),
       stay = this.rows.filter(r => keys.has(r.key)).map(r => r.key)
     const rows = next.map(n => Object.assign(old.get(n.key) ?? { open: now ? 1 : 0, dark: 0 }, n, { leaving: false }))
-    // un piano nuovo ha già la luce che gli spetta
-    for (const r of rows) if (r.lit === undefined || now) r.lit = r.on ? 1 : 0
+    // un piano nuovo ha già la luce che gli spetta; uno che esce dalla riga dei fermi le accende quando è di nuovo al suo posto
+    for (const r of rows) {
+      if (!now && r.lit === undefined && before.has(r.id)) Object.assign(r, { lit: 0, waking: true, woke: true, brisk: this.brisk })
+      if (r.lit === undefined || now) r.lit = r.on ? 1 : 0
+    }
     const moved = rows.filter(r => old.has(r.key)).some((r, i) => r.key !== stay[i])
     if (now) {
       for (const r of rows) Object.assign(r, { open: 1, dark: 0, slide: null })
@@ -70,11 +81,12 @@ export class Works {
       this.ladders.clear()
       this.landings.clear()
       this.sky = []
-      for (const r of rows) delete r.wreck
+      for (const r of rows) for (const k of ['wreck', 'fold', 'waking', 'woke']) delete r[k]
     } else {
       // chi si chiude resta dov'era, subito sotto a chi aveva sopra
       this.rows.forEach((r, i) => {
         if (keys.has(r.key)) return
+        if (!r.leaving) r.brisk = this.brisk
         r.leaving = true
         rows.splice(i ? rows.indexOf(this.rows[i - 1]) + 1 : 0, 0, r)
       })
@@ -98,6 +110,13 @@ export class Works {
     r.short = others.length > 0
     r.later = r.short ? Math.min(LATER.most, others.filter(o => o.short && o.wreck < AT.hit).length * LATER.step) : 0
     r.wreck = r.short ? AT.short : 0
+  }
+  /** Comincia a mettere via un piano (da 0) o a riaprirlo (dalla fine). La scena intera è una per volta. */
+  stow(r, from) {
+    const others = this.rows.filter(o => o !== r && o.fold !== undefined)
+    r.short = r.brisk || others.length > 0
+    r.later = others.length ? Math.min(HASTE.most, others.length * HASTE.step) : 0
+    r.fold = from
   }
   /** La conversazione è tornata: prima del colpo si rimette tutto a posto, dopo il piano si riapre da dove si era. */
   restore(r, ms) {
@@ -129,12 +148,16 @@ export class Works {
       busy = true
       return to > value ? Math.min(to, value + ms / time) : Math.max(to, value - ms / time)
     }
-    const closing = r => r.leaving && r.dark >= 1 && r.wreck === undefined
+    const closing = r => r.leaving && r.wreck === undefined && (r.dark >= 1 || r.fold >= FOLD.shut),
+      folds = (r, way) => {
+        if (r.later > 0) r.later -= ms
+        else r.fold = Math.max(0, r.fold + way * ms * (r.short ? HASTE.pace : 1))
+      }
     for (const s of this.sky) s.p += ms / (AT.end - AT.calm)
     this.sky = this.sky.filter(s => s.p < 1)
     busy ||= this.sky.length > 0
     for (const r of this.rows) {
-      if (r.id !== undefined && !r.leaving) r.lit = toward(r.lit, r.on ? 1 : 0, TIMES.light)
+      if (r.id !== undefined && !r.leaving && r.open === 1 && r.fold === undefined) r.lit = toward(r.lit, r.on ? 1 : 0, TIMES.light)
       if (r.slide) {
         busy = true
         if ((r.slide.p += ms / TIMES.slide) >= 1) r.slide = null
@@ -142,6 +165,19 @@ export class Works {
       if (!r.leaving) {
         r.dark = 0
         delete r.fades
+        if (r.waking) {
+          r.waking = false
+          if (this.worth(r)) {
+            r.open = 1
+            this.stow(r, FOLD.end)
+          }
+        }
+        if (r.fold !== undefined) {
+          busy = true
+          folds(r, -1)
+          if (!r.fold && !(r.later > 0)) delete r.fold
+          continue
+        }
         if (r.wreck !== undefined) this.restore(r, ms)
         if (r.wreck !== undefined) busy = true
         else r.open = toward(r.open, 1, TIMES.open)
@@ -164,8 +200,16 @@ export class Works {
         if (closing(r)) r.open = toward(r.open, 0, TIMES.close)
       } else {
         busy = true
+        if (r.fold !== undefined) {
+          folds(r, 1)
+          continue
+        }
         if (r.wreck === undefined && this.tied(r.id)) continue
         r.fades ??= r.open < 1 || r.dark > 0 || !this.worth(r)
+        if (!r.fades && r.wreck === undefined && this.stowed.has(r.id)) {
+          this.stow(r, 0)
+          continue
+        }
         if (!r.fades) {
           if (r.wreck === undefined) this.raze(r)
           if (r.later > 0) r.later -= ms
@@ -176,10 +220,12 @@ export class Works {
         else r.open = toward(r.open, 0, TIMES.close)
       }
     }
-    this.rows = this.rows.filter(r => !r.leaving || (r.wreck === undefined ? r.open > 0 : r.wreck < AT.end))
+    this.rows = this.rows.filter(
+      r => !r.leaving || (r.fold !== undefined ? r.fold < FOLD.end : r.wreck === undefined ? r.open > 0 : r.wreck < AT.end),
+    )
     const ready = id => {
       const r = this.row(id)
-      return r?.open === 1 && !r.leaving && r.wreck === undefined
+      return r?.open === 1 && !r.leaving && r.wreck === undefined && r.fold === undefined
     }
     for (const [origin, w] of this.wanted)
       if (!this.ladders.has(origin)) this.ladders.set(origin, { origin, lane: w.lane, goal: null, before: null, from: 0, len: 0, p: 1 })

@@ -36,6 +36,25 @@ export class Shift {
   }
 }
 
+/** Chi apre un piano riacceso da poco vede ancora l'entrata, in secondi. */
+export const LATE = 90
+/**
+ * Chi guida il piano sta arrivando adesso anche se il piano si è riacceso mentre si guardava altrove: { call } col messaggio che
+ * l'ha chiamato, o null. `woke` lo dà il server solo se ha visto il piano fermo e poi acceso; senza, non si sa e niente scena.
+ * Se nel frattempo ha già finito il turno, chiesto o dato errore, è già al suo posto.
+ */
+export function lateCall(floor, bodies, now) {
+  const { woke } = floor ?? {},
+    lead = floor?.people.find(p => p.role === 'lead')
+  if (!woke || !lead || now - woke >= LATE * 1000 || !['works', 'queued'].includes(lead.status)) return null
+  // un turno cominciato dopo non è quello che l'ha chiamato
+  if (lead.status === 'works' && lead.since > woke + 5000) return null
+  if (floor.events.some(e => e.type === 'reply' && e.from === lead.id && e.at >= woke - 5000)) return null
+  // una build che girava già: qualcuno in stanza c'era
+  if (bodies.some(b => b.task?.item?.start < woke - 5000)) return null
+  return { call: floor.events.findLast(e => ['message', 'task'].includes(e.type) && e.to === lead.id && e.at <= woke + 5000 && e.at > woke - 15000) }
+}
+
 /** Dove si inciampa: nel corridoio, dove c'è posto sui due tipi di piano. */
 const HALL = { x: 410, y: 175, dir: 'right' }
 /** Dove finiscono i fogli caduti, in ordine di raccolta. */

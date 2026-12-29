@@ -6,7 +6,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { createCollector } from './collector.mjs'
-import { Registry, buildFloors, limitsOf, matchThreads, operationOf, providerOf, shortId, shortTitle } from './registry.mjs'
+import { Registry, Wakes, buildFloors, limitsOf, matchThreads, operationOf, providerOf, shortId, shortTitle } from './registry.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)),
   LOCAL = path.join(HERE, 'settings.json'),
@@ -978,4 +978,26 @@ test('il percorso del registro può avere cancelletti, percentuali e spazi', { s
   }
   // nessun file nato per sbaglio da un percorso tagliato
   assert.deepEqual(fs.readdirSync(folder).sort(), ['a#b', 'c%20d', 'e f', 'è & più'].sort())
+})
+
+test('un piano riacceso: si sa solo se lo si è visto fermo, e per almeno un minuto', () => {
+  const NOW = 1e12,
+    look = (w, s, status, at = NOW - 9e6) => w.look([{ id: 'a', at, people: [{ status }] }], NOW + s * 1000)[0].woke,
+    w = new Wakes()
+  assert.equal(look(w, 0, 'works'), null, 'il server è appena partito')
+  assert.equal(look(w, 2, 'done'), null)
+  assert.equal(look(w, 10, 'works'), null, 'ha appena finito: era ancora in stanza')
+  for (let s = 12; s <= 80; s += 2) look(w, s, 'done')
+  assert.equal(look(w, 82, 'queued', NOW + 81000), NOW + 82000)
+  assert.equal(look(w, 82, 'queued'), NOW + 82000, 'la stessa lettura')
+  assert.equal(look(w, 84, 'works'), NOW + 82000)
+  assert.equal(look(w, 86, 'done'), null)
+  // già fermo da ore quando il server parte
+  const v = new Wakes()
+  look(v, 0, 'done')
+  assert.equal(look(v, 2, 'works'), NOW + 2000)
+  // un buco fra le letture: non si sa quando
+  const u = new Wakes()
+  look(u, 0, 'done')
+  assert.equal(look(u, 40, 'works'), null)
 })

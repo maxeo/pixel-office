@@ -46,6 +46,7 @@ Nella cartella `office/`:
 | `tower.mjs` | il palazzo: ordine dei piani, scalette, corse in ascensore |
 | `works.mjs` | i lavori al palazzo: piani che si aprono e si chiudono, scalette che si costruiscono e si ritirano, finestre che si accendono |
 | `wreck.mjs`, `crane.mjs` | lo smantellamento di un piano: che cosa succede a ogni istante, e i disegni |
+| `resting.mjs`, `parcels.mjs` | i piani fermi: quali sono, da quando (`REST_HOURS`), e la scenetta del portinaio, avanti e all'indietro |
 | `demo.mjs` | i dati finti della Dimostrazione |
 
 La strada di un dato: `collector.mjs` → `/state.json` → `translate` (dai codici alle parole) → `floorView` (un piano) → `placeBodies` (un posto a ognuno) → `drawScene`.

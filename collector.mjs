@@ -10,7 +10,7 @@ import { checkSettings, checkWorkers, isPlain } from './check.mjs'
 import { buildTeam, changedPaths, lastCommit } from './team.mjs'
 import { T } from './lang/index.mjs'
 import { History } from './history.mjs'
-import { NO_PROJECT, Registry, buildFloors, limitsOf } from './registry.mjs'
+import { NO_PROJECT, Registry, Wakes, buildFloors, limitsOf } from './registry.mjs'
 import { Pushes, gitFolderAbove } from './pushes.mjs'
 import {
   ProcessReader,
@@ -536,10 +536,11 @@ export function createCollector({
         const l = limits.get(id)
         return { ...l, stale: l.stale || now - l.checkedAt > 30 * 60000 }
       })
+  const wakes = new Wakes()
   function towerView(team, now) {
     if (!rows) return null
     try {
-      return buildFloors(rows, {
+      const tower = buildFloors(rows, {
         settings,
         team,
         branches,
@@ -548,6 +549,7 @@ export function createCollector({
         pushedAt,
         now,
       })
+      return { ...tower, floors: wakes.look(tower.floors, rowsAt) }
     } catch (e) {
       console.error(e.message)
       registryState = 'format'
