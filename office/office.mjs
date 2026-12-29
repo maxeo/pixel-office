@@ -1,8 +1,9 @@
 // L'ufficio, un piano per volta: prende lo stato, muove gli omini, disegna e risponde a mouse, tocco e tastiera.
 import { headline, safe, show, why } from '../cards.mjs'
 import { NAME, T, fillPage, person, translate } from '../lang/index.mjs'
-import { Actor } from './actors.mjs'
-import { BossScenes } from './boss.mjs'
+import { Actor, SPEED } from './actors.mjs'
+import { BossScenes, variantOf } from './boss.mjs'
+import { HURRY, Shift, entranceSteps, exitSteps } from './entrance.mjs'
 import { blocksOf, boxToPage, nearest, toPage as pageOf, stripOf, toRoom, viewOf } from './blocks.mjs'
 import { compareStates, doneKey, forksBetween, mergesBetween, movesBetween, operationsBetween, publishedBetween, switchesBetween, talkNews } from './events.mjs'
 import { createFeed } from './feed.mjs'
@@ -50,7 +51,7 @@ import {
   zonesOf,
 } from './plan.mjs'
 import { TONE, accountNames, factOf, joke, operationText, remarksOf } from './phrases.mjs'
-import { browsersOf, floorView, lastTouchOf, latestFloor, openProblems, peopleOf, phaseOf, placeBodies, tablesOf } from './scene.mjs'
+import { browsersOf, floorView, isEmpty, lastTouchOf, latestFloor, openProblems, peopleOf, phaseOf, placeBodies, tablesOf } from './scene.mjs'
 import { BOSS_LOOK, COURIER_LOOK, LEAD, looksOf } from './sprites.mjs'
 import { drawRide } from './furniture.mjs'
 import { forget, picture } from './canvas.mjs'
@@ -84,6 +85,8 @@ let state = null,
 let people = [],
   looks = new Map(),
   bodies = [],
+  /** Chi è del piano ma è andato via, perché lì non lavora nessuno. */
+  absent = [],
   tables = new Map(),
   problems = new Map()
 const actors = new Map(),
@@ -114,7 +117,7 @@ let phone = false,
   ctx = screens[0]
 const seconds = () => performance.now() / 1000
 const stateNow = () => state.now + Date.now() - received
-const scene = () => ({ state, people, bodies, problems, phases, visitors, used })
+const scene = () => ({ state, people, bodies: [...bodies, ...absent], problems, phases, visitors, used, absent })
 
 // ---- dallo stato agli omini
 
@@ -130,12 +133,16 @@ function apply(next, moves = new Map()) {
     usePlan(main, halves)
     actors.clear()
     bodies = []
+    absent = []
   }
   const talk = talkNews(state, next),
     events = compareStates(state, next),
     operations = operationsBetween(state, next),
-    first = !actors.size,
+    // una stanza vuota non è una stanza appena aperta
+    first = !state || !(bodies.length || absent.length),
     changes = steady ? switchesBetween(state, next) : []
+  // si recita solo quello che succede sotto gli occhi di chi guarda
+  const onStage = steady && !first && !calm.matches && watched(floorId)
   const published = steady && publishedBetween(state, next, opened)
   steady = !document.hidden
   state = next
@@ -151,7 +158,15 @@ function apply(next, moves = new Map()) {
     if (guest && !looks.has(guest.id) && before.has(guest.id)) looks.set(guest.id, before.get(guest.id))
   tables = tablesOf(people)
   problems = openProblems(state, people)
-  bodies = placeBodies(state, people, bodies)
+  bodies = placeBodies(state, people, [...bodies, ...absent])
+  const call = talk.find(e => e.type === 'message' || e.type === 'task'),
+    back = shift.update({ empty: isEmpty(state, bodies), called: !!call, first }, seconds()),
+    returning = new Set(back ? bodies.map(b => b.id) : [])
+  absent = shift.away ? bodies : []
+  if (shift.away) bodies = []
+  if (first || !shift.away) lampOn = !shift.away
+  if (first) lamp = +lampOn
+  if (back) for (const b of bodies) turnBack(actors.get(b.id), onStage)
   const alive = new Set(bodies.map(b => b.id))
   for (const a of actors.values())
     if (a.id !== 'boss' && a.id !== 'courier' && !visitors.has(a.id) && !alive.has(a.id) && !a.leaving && !a.packing) {
@@ -163,23 +178,28 @@ function apply(next, moves = new Map()) {
         a.leave()
       }
     }
-  let boxes = 0
+  let boxes = 0,
+    behind = 0
   for (const b of bodies) {
     const spot = spotOf(b.place)
     let a = actors.get(b.id)
-    if (!a || a.leaving || a.packing) actors.set(b.id, (a = new Actor(b.id, first || calm.matches ? spot : (a ?? DOOR))))
+    if (!a || a.leaving || a.packing) actors.set(b.id, (a = new Actor(b.id, first || calm.matches || (returning.has(b.id) && !onStage) ? spot : (a ?? DOOR))))
     const p = people.find(p => p.id === b.person),
-      fresh = !a.guest && !first && !b.double && p.status,
+      comes = returning.has(b.id) && !a.guest,
+      fresh = !a.guest && !comes && !first && !b.double && p.status,
       move = fresh && moves.get(p.id)
     a.guest = p
     if (move) moveIn(a, spot, move, boxes++)
-    a.place(spot, first || calm.matches)
+    if (comes && onStage) b.id === lead()?.id ? rushIn(a, spot, call) : a.act([{ pose: 'stand', ms: 2500 + behind++ * 800, hidden: true }, { go: spot }])
+    a.place(spot, first || calm.matches || (comes && !onStage))
     // un agente nuovo entra dall'ascensore e si presenta
     if (fresh && !move) {
       const hello = () => speak(a, 'hello', p.role === 'lead' ? p.name : `${p.name}: ${p.title}`)
       calm.matches ? hello() : a.act([{ go: spot }, { pose: 'wave', ms: 1800, dir: 'down', run: hello }])
     }
   }
+  // il tempo è passato mentre non si guardava: si trova la stanza già vuota
+  if (!onStage && shift.due(seconds())) goHome(true)
   // aprendo la pagina il telo è già com'è; poi scende e risale
   if (first) cloth = browsersOf(people).length ? 1 : 0
   phases = phasesNow()
@@ -199,6 +219,104 @@ function apply(next, moves = new Map()) {
   if (published && !first && watched(floorId)) parcel.add(seconds())
   const live = new Set(state.recent.map(doneKey))
   for (const k of hiddenSheets) if (!live.has(k)) hiddenSheets.delete(k)
+}
+
+// ---- la stanza vuota
+
+const shift = new Shift()
+let lamp = 1, // quanta luce c'è in stanza, da 0 a 1
+  lampOn = true,
+  /** Quello che si vede attorno a chi arriva di corsa: { kind, since, left }. */
+  gag = null
+const setGag = (kind, left = 0) => {
+  gag = kind && { kind, left, since: gag?.kind === kind ? gag.since : seconds() }
+}
+/** Chi guida il piano arriva di corsa; senza un messaggio (si è mosso un suo agente) arriva e basta. */
+function rushIn(a, spot, call) {
+  const kind = call && variantOf(call.id).entrance
+  lampOn = false
+  a.arriving = true
+  const done = () => {
+    a.arriving = false
+    a.speed = SPEED
+  }
+  a.act(entranceSteps(kind ?? 'walk', spot, { gag: setGag, lamp: () => (lampOn = true), done }))
+}
+/** Stava uscendo e lo richiamano: torna indietro in fretta. */
+function turnBack(a, live) {
+  if (!a?.resting) return
+  a.resting = a.packing = a.leaving = false
+  a.skip()
+  a.path = []
+  a.arriving = live && a.id === lead()?.id
+  a.speed = HURRY
+  // `apply` gli ridà il suo posto: qui basta che si fermi e capisca
+  a.act([
+    { pose: 'stand', ms: 400, dir: 'down', run: () => a.id === lead()?.id && live && setGag('oops') },
+    { go: spotOf(bodies.find(b => b.id === a.id).place) },
+    {
+      pose: 'stand',
+      ms: 50,
+      run: () => {
+        a.arriving = false
+        a.speed = SPEED
+        if (gag?.kind === 'oops') setGag(null)
+      },
+    },
+  ])
+  if (!live) a.skip()
+}
+/** Prima di uscire si finisce tutto: scene, consegne, fumetti. */
+const occupied = () =>
+  scenes.current ||
+  scenes.queue.length ||
+  scenes.errand ||
+  boss() ||
+  visitors.size ||
+  planes.length ||
+  parcel.flying ||
+  switches.current ||
+  bubbleCount() > 0 ||
+  party > seconds() ||
+  bodies.some(b => actors.get(b.id).busy)
+/** Non c'è più niente da fare: se ne vanno tutti, e chi guida il piano spegne la luce. Con `now` senza scena. */
+function goHome(now) {
+  shift.away = true
+  absent = bodies
+  bodies = []
+  version++
+  const boss = lead()?.id,
+    order = absent.filter(b => b.id !== boss).concat(absent.filter(b => b.id === boss))
+  if (now) {
+    for (const b of order) actors.delete(b.id)
+    lampOn = false
+    lamp = 0
+    return
+  }
+  order.forEach((b, i) => {
+    const a = actors.get(b.id),
+      last = i === order.length - 1,
+      // se intanto lo richiamano, quello che restava da fare non vale più
+      still = f => () => a.resting && f()
+    a.last = b
+    a.packing = a.resting = true
+    a.act(
+      exitSteps(i, last, {
+        bye: still(() => last && a.guest && sayAs(a, a.guest, { joke: joke('bye'), tone: 'chat' })),
+        dark: still(() => (lampOn = false)),
+        leave: still(() => a.leave()),
+      }),
+    )
+  })
+}
+/** Chi è in stanza e non sta uscendo. */
+const present = id => {
+  const a = actors.get(id)
+  return a && !a.resting ? a : null
+}
+function moveLamp(dt) {
+  const to = lampOn ? 1 : 0
+  lamp = calm.matches ? to : lamp < to ? Math.min(to, lamp + dt / 1.6) : Math.max(to, lamp - dt / 1.6)
 }
 
 // ---- chi si trasferisce
@@ -303,7 +421,7 @@ const tellCalm = (f, fact) => {
 /** La scena si recita sul piano d'origine; se si guarda altro si vede solo la corsa nel palazzo. */
 function born(e) {
   if (calm.matches) return tellCalm(e.from, T.bubbles.bornHere(e.to.name))
-  if (!watched(e.from.id)) return rideTower({ ...e, hold: 'sheet' })
+  if (!watched(e.from.id) || !present(lead()?.id)) return rideTower({ ...e, hold: 'sheet' })
   // la scaletta la costruisce chi sale ad aprire il piano, quando esce dalla stanza
   holdLadder(e.to.id)
   scenes.add({ ...e, type: 'fork' })
@@ -318,12 +436,13 @@ function merged(e) {
     tellCalm(e.from, T.bubbles.rejoins(e.to.name))
     return tellCalm(e.to, T.bubbles.mergedHere(e.from.name))
   }
-  if (watched(e.from.id)) scenes.add({ ...e, type: 'carry' })
-  else if (!watched(e.to.id)) roundTrip(e)
+  const here = id => watched(id) && present(lead()?.id)
+  if (here(e.from.id)) scenes.add({ ...e, type: 'carry' })
+  else if (!here(e.to.id)) roundTrip(e)
   else
     rideTower({ ...e, hold: 'folder', person: e.from.people[0] }).then(() => {
       // intanto si può essere andati a guardare altrove
-      watched(e.to.id) ? scenes.add({ ...e, type: 'merge' }) : rideTower({ from: e.to, to: e.from, hold: 'stand' })
+      here(e.to.id) ? scenes.add({ ...e, type: 'merge' }) : rideTower({ from: e.to, to: e.from, hold: 'stand' })
     })
 }
 
@@ -500,9 +619,10 @@ const scenes = new BossScenes({
   boss,
   enter,
   dots,
-  lead: () => actors.get(lead()?.id) ?? null,
+  lead: () => present(lead()?.id),
+  arriving: () => !!present(lead()?.id)?.arriving,
   answering: () => people.some(p => p.awaiting),
-  agent: id => actors.get(id) ?? null,
+  agent: present,
   joke: (actor, kind) => speak(actor, kind),
   dotsOnPhone: () =>
     say({ ...DOTS, key: 'desk-phone', name: T.bubbles.bossOnPhone, color: BOSS_LOOK.shirt, anchor: () => PHONE }),
@@ -764,7 +884,7 @@ let last = 0,
   pace = 1 / 30,
   drawnAt = 0
 const lively = () =>
-  ride || (!calm.matches && !broken && (party > seconds() || planes.length > 0 || switches.current || parcel.flying || [...actors.values()].some(a => a.walking)))
+  ride || (!calm.matches && !broken && (party > seconds() || planes.length > 0 || switches.current || parcel.flying || gag || lamp !== +lampOn || [...actors.values()].some(a => a.walking || a.sliding)))
 function frame() {
   timer = 0
   if (document.hidden) return
@@ -784,9 +904,10 @@ function frame() {
   pace += (Math.min(0.12, t - last) - pace) * 0.25
   const dt = lively() ? pace : Math.min(0.2, t - last)
   last = t
+  if (gag && !actors.has(lead()?.id)) gag = null
   if (state) {
     if (!calm.matches && !broken) {
-      idleLife(t)
+      if (!shift.due(t)) idleLife(t)
       showOperations(t)
       // un cambio di cartellino dura poco: il capo e gli altri aspettano che sia finito
       switches.update(t)
@@ -802,8 +923,12 @@ function frame() {
         }
       }
     }
+    if (!broken && shift.due(t) && !occupied()) goHome(calm.matches)
     if (calm.matches && boss() && t > bossLeaves) actors.delete('boss')
-    if (!broken) moveCloth(dt)
+    if (!broken) {
+      moveCloth(dt)
+      moveLamp(dt)
+    }
     draw(t)
     if (ride) riding(t)
     if (broken) {
@@ -850,6 +975,8 @@ function draw(t) {
     looks,
     held: switches.held,
     parcel: parcel.look,
+    lamp,
+    gag: gag && { ...gag, age: t - gag.since, actor: actors.get(lead()?.id) },
     tagOf: (...who) => switches.tagOf(...who),
     tables,
     problems,
@@ -943,6 +1070,8 @@ function arrive() {
   dropShort()
   state = null
   bodies = []
+  absent = []
+  gag = null
   actors.clear()
   visitors.clear()
   hiddenSheets.clear()
@@ -1142,7 +1271,10 @@ function targets() {
 function boxOf(id) {
   if (id.startsWith('person:')) {
     const a = actors.get(id.slice(7))
-    return a && bodyBox(a)
+    if (a) return bodyBox(a)
+    // chi non c'è si apre dall'elenco: la scheda sta accanto al suo posto
+    const b = absent.find(b => b.person === id.slice(7))
+    return b && bodyBox(spotOf(b.place))
   }
   return targets().find(o => o.id === id)?.box
 }
@@ -1407,6 +1539,8 @@ function restart() {
   visitors.clear()
   copying = null
   bodies = []
+  absent = []
+  gag = null
   scenes.reset()
 }
 /** Aspetta un momento libero, così non si ruba un fotogramma a chi cammina. */
@@ -1546,6 +1680,7 @@ document.addEventListener('visibilitychange', () => {
     return
   }
   last = seconds()
+  if (shift.due(last)) goHome(true)
   forget()
   load()
   wake()
@@ -1555,6 +1690,7 @@ new IntersectionObserver(([e]) => {
   if (away === !e.isIntersecting) return
   away = !e.isIntersecting
   last = seconds()
+  if (state && shift.due(last)) goHome(true)
   wake()
 }).observe(stage)
 resize()

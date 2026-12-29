@@ -59,6 +59,7 @@ import { FOOT, chipOf, glow, sprite } from './sprites.mjs'
 import { doneKey } from './events.mjs'
 import { HIGHEST, gradeOf } from './grades.mjs'
 import { browsersOf } from './scene.mjs'
+import { FALLEN, cupAt, sheetAt } from './entrance.mjs'
 
 let room = null,
   roomKey = ''
@@ -123,7 +124,7 @@ export function drawScene(ctx, s) {
     const b = bodies.find(x => x.id === a.id) ?? a.last
     if (!b || !looks.has(b.person)) continue
     a.last = b
-    ;(a.walking ? walking : resting).push({ a, b, x: Math.round(a.x), y: Math.round(a.y) })
+    ;(a.walking || a.sliding ? walking : resting).push({ a, b, x: Math.round(a.x), y: Math.round(a.y) })
   }
   const key = `${s.version}|${s.hovered}|${s.pinned}|${walking.map(o => o.a.id)}`
   if (key !== baseKey || t - baseAt >= REFRESH || t < baseAt) {
@@ -148,11 +149,60 @@ export function drawScene(ctx, s) {
   for (const o of placePlates(walking, s, [...taken], t).reverse()) drawPlate(ctx, looks, o)
   marks(ctx, walking, s)
   ctx.drawImage(front, 0, 0)
+  if (s.gag) drawGag(ctx, s.gag)
+  if (s.lamp < 1) dim(ctx, s.lamp, s.state.floor?.tasks?.length > 0)
   if (s.held) heldTag(ctx, s.held)
   if (s.parcel) drawParcel(ctx, s.parcel)
   for (const f of s.floats) floater(ctx, f, t)
   for (const p of s.planes) plane(ctx, p, t)
   if (party > t && !still) confetti(ctx, t, party)
+}
+/** La luce spenta di una stanza vuota: più scura, ma si legge tutto; il tabellone degli abbonamenti e l'agenda restano come sono. */
+function dim(ctx, lamp, agenda) {
+  ctx.fillStyle = `rgba(8,14,20,${(0.46 * (1 - lamp)).toFixed(3)})`
+  ctx.beginPath()
+  ctx.rect(0, 0, WIDTH, HEIGHT)
+  ctx.rect(LIMITS.x, LIMITS.y - 1, LIMITS.w, LIMITS.h + 2)
+  if (agenda) ctx.rect(AGENDA.x, AGENDA.y, AGENDA.w, AGENDA.h)
+  ctx.fill('evenodd')
+}
+/** Quello che succede attorno a chi arriva di corsa: fogli, tazza, polvere della frenata, punto esclamativo. */
+function drawGag(ctx, { kind, age, left, actor }) {
+  const dot = (x, y, w, h, c) => {
+    ctx.fillStyle = c
+    ctx.fillRect(Math.round(x), Math.round(y), w, h)
+  }
+  if (kind === 'papers')
+    for (let i = left; i < FALLEN.length; i++) {
+      const { x, y, flat } = sheetAt(i, age),
+        wide = flat || Math.floor(age * 9 + i) % 2 ? 7 : 4,
+        high = flat ? 5 : 7
+      frame(ctx, Math.round(x) - 4, Math.round(y) - 4, wide + 2, high + 2, C.paper)
+      if (wide > 4) dot(x - 2, y - 1, 4, 1, '#8aa39e')
+    }
+  if (kind === 'cup') {
+    const c = cupAt(age)
+    if (c) {
+      frame(ctx, Math.round(c.x) - 4, Math.round(c.y) - 4, 8, 8, '#e8efed')
+      dot(c.x + 4, c.y - 2, 2, 4, '#e8efed')
+      dot(c.x - 1, c.y - 7, 3, 3, '#6b4226')
+      dot(c.x - 6, c.y - 10, 2, 2, '#6b4226')
+    }
+  }
+  if (!actor) return
+  const x = Math.round(actor.x),
+    y = Math.round(actor.y)
+  if (kind === 'dust')
+    for (let i = 0; i < 4; i++) {
+      const p = (age * 1.7 + i / 4) % 1,
+        size = 2 + Math.round(p * 3)
+      if (age < 0.75) dot(x - 8 - p * 16, y - 3 - p * 7, size, size, `rgba(207,202,186,${(0.9 * (1 - p)).toFixed(2)})`)
+    }
+  if (kind === 'oops' && age < 0.9) {
+    frame(ctx, x + 9, y - 36, 7, 12, C.gold)
+    dot(x + 12, y - 34, 1, 5, C.ink)
+    dot(x + 12, y - 28, 1, 1, C.ink)
+  }
 }
 const meets = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 

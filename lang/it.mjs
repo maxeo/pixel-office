@@ -286,6 +286,7 @@ export const IT = {
     browserUnknown: 'Senza il registro di T3 Code non si sa chi lo usa',
     browserHelp:
       'Il telo scende quando un agente di questo piano usa il browser di T3 Code. Risale quando lo chiude, quando finisce il turno, o un minuto dopo l’ultima volta. La pagina sul telo è finta: quella vera non si legge mai.',
+    wentHome: 'In stanza non c’è: qui adesso non lavora nessuno. Torna quando arriva un messaggio',
     visitor: 'Guida un piano nato da questo ed è qui di passaggio',
     cameFrom: name => `Arriva dal piano «${name}»`,
     lastActivity: ago => `Ultima attività ${ago} fa`,

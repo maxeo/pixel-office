@@ -252,7 +252,7 @@ export function forkLines({ fork }, now) {
   ].filter(Boolean)
 }
 /** Il contenuto della scheda di un elemento, o null se non c'è più. */
-export function cardOf(id, { state, people, bodies, problems, phases = [], visitors, used }, now) {
+export function cardOf(id, { state, people, bodies, problems, phases = [], visitors, used, absent = [] }, now) {
   const [kind, ...rest] = id.split(':'),
     key = rest.join(':')
   if (id === 'person:boss') {
@@ -276,7 +276,7 @@ export function cardOf(id, { state, people, bodies, problems, phases = [], visit
     if (!p || !mine.length) return null
     const tasks = mine.map(b => b.task).filter(Boolean),
       open = problem && !tasks.some(t => t.item.failed)
-    return `<h2>${safe(p.name)}</h2><div class="small">${safe(roleText(p, people))}${p.what ? ` · ${safe(p.what)}` : ''}</div><div class="work">${signOf(p, mine[0].work)}${safe(workText(state, p, mine[0].work, people))}</div>
+    return `<h2>${safe(p.name)}</h2><div class="small">${safe(roleText(p, people))}${p.what ? ` · ${safe(p.what)}` : ''}</div><div class="work">${signOf(p, mine[0].work)}${safe(workText(state, p, mine[0].work, people))}</div>${absent.some(b => b.person === key) ? `<div class="small">${T.card.wentHome}</div>` : ''}
 ${p.role === 'lead' && state.floor?.fork ? `<div class="item small">${forkLines(state.floor, now).map(safe).join('<br>')}</div>` : ''}${p.browser ? `<div class="item small">${T.card.browser}: ${browserText(p.browser, now)}</div>` : ''}${registryHtml(p, now, used?.get(p.id))}${tasks.map(t => taskHtml(t, now)).join('')}${leftHtml(state, p, now)}${open ? `<div class="item"><div class="small"><span class="sign bad">!</span> ${T.card.openError(safe(problem.text))}</div>${fallen(problem) || (problem.turn ? '' : `<div class="fallen">${T.card.buildFailed}</div>`)}</div>` : ''}${filesHtml(state, p, now)}`
   }
   if (kind === 'limits')

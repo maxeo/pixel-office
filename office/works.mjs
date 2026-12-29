@@ -7,7 +7,7 @@
 import { AT, LATER, UNDO, fallOf, riseOf } from './wreck.mjs'
 
 /** Quanto dura ogni cosa, in millesimi di secondo. */
-export const TIMES = { open: 1000, dark: 500, close: 1000, build: 1500, retract: 1200, landing: 300, slide: 900 }
+export const TIMES = { open: 1000, dark: 500, close: 1000, build: 1500, retract: 1200, landing: 300, slide: 900, light: 2500 }
 /** Un pezzo di scaletta: un piolo. */
 export const PIECE = 6
 const smooth = p => p * p * (3 - 2 * p)
@@ -26,6 +26,11 @@ function openFor(height) {
   }
   return low
 }
+/**
+ * Quanto è accesa una finestra, da 0 a 1, con la luce del piano arrivata a `lit`: si accendono una dopo l'altra da sinistra,
+ * ognuna salendo piano, e si spengono al contrario.
+ */
+export const glowOf = (lit, i, windows) => smooth(clamp((lit - (i / windows) * 0.65) / 0.35))
 export const slideOf = row => (row.slide ? row.slide.by * (1 - smooth(row.slide.p)) : 0)
 
 export class Works {
@@ -56,6 +61,8 @@ export class Works {
       keys = new Set(next.map(r => r.key)),
       stay = this.rows.filter(r => keys.has(r.key)).map(r => r.key)
     const rows = next.map(n => Object.assign(old.get(n.key) ?? { open: now ? 1 : 0, dark: 0 }, n, { leaving: false }))
+    // un piano nuovo ha già la luce che gli spetta
+    for (const r of rows) if (r.lit === undefined || now) r.lit = r.on ? 1 : 0
     const moved = rows.filter(r => old.has(r.key)).some((r, i) => r.key !== stay[i])
     if (now) {
       for (const r of rows) Object.assign(r, { open: 1, dark: 0, slide: null })
@@ -127,6 +134,7 @@ export class Works {
     this.sky = this.sky.filter(s => s.p < 1)
     busy ||= this.sky.length > 0
     for (const r of this.rows) {
+      if (r.id !== undefined && !r.leaving) r.lit = toward(r.lit, r.on ? 1 : 0, TIMES.light)
       if (r.slide) {
         busy = true
         if ((r.slide.p += ms / TIMES.slide) >= 1) r.slide = null

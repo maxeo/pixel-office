@@ -31,6 +31,7 @@ Nella cartella `office/`:
 | `feed.mjs` | il giro dei dati, che riparte anche dopo un errore |
 | `events.mjs` | che cosa è cambiato fra due stati |
 | `boss.mjs` | le scene fra il capo, gli agenti, il fattorino e chi guida un piano nato da un altro |
+| `entrance.mjs` | la stanza vuota: chi se ne va, quando, e le entrate di corsa di chi guida il piano |
 | `switches.mjs` | la scena di chi cambia fornitore o abbonamento: chi aspetta il suo turno e che cartellino si vede intanto |
 | `parcel.mjs` | il pacco che parte quando un progetto pubblica su GitHub |
 | `grades.mjs` | la tabella dei gradi dei modelli: si aggiorna solo lì |
@@ -43,7 +44,7 @@ Nella cartella `office/`:
 | `overlay.mjs`, `bubbles.mjs`, `phrases.mjs` | schede, fumetti ed elenco; le parole |
 | `schedule.mjs` | le automazioni a parole |
 | `tower.mjs` | il palazzo: ordine dei piani, scalette, corse in ascensore |
-| `works.mjs` | i lavori al palazzo: piani che si aprono e si chiudono, scalette che si costruiscono e si ritirano |
+| `works.mjs` | i lavori al palazzo: piani che si aprono e si chiudono, scalette che si costruiscono e si ritirano, finestre che si accendono |
 | `wreck.mjs`, `crane.mjs` | lo smantellamento di un piano: che cosa succede a ogni istante, e i disegni |
 | `demo.mjs` | i dati finti della Dimostrazione |
 

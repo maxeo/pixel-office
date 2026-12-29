@@ -56,6 +56,14 @@ L'icona accanto alla testa dice che cosa sta facendo:
 
 Le frasi in corsivo nei fumetti sono battute. Quelle in grassetto sono dati veri.
 
+### Una stanza vuota
+
+Se su un piano nessuno lavora, aspetta, chiede o è fermo per un errore, in stanza non c'è nessuno e la luce è bassa. La conversazione c'è ancora: chi guida il piano si trova in «Chi lavora con chi», e la sua scheda dice da quanto ha finito.
+
+Quando arriva un messaggio chi guida il piano entra di corsa e riaccende la luce. A volte frena troppo tardi e supera la scrivania, a volte perde i fogli e li raccoglie, a volte gli scappa il caffè, a volte in ascensore era girato dall'altra parte. Se il messaggio è una telefonata, il telefono squilla finché non arriva.
+
+Finita la risposta restano tutti ancora un minuto, poi vanno all'ascensore; chi guida il piano esce per ultimo e spegne la luce. Se intanto arriva un messaggio torna indietro.
+
 ## Il grado del modello
 
 Sulla targhetta ci sono da una a quattro **tacche**: quanto è capace il modello che l'agente usa. Quattro sono d'oro. Alla scrivania stanno sotto il nome, a destra del cartellino dell'abbonamento; di chi è in piedi stanno accanto al nome, e se non c'è posto si vede solo il nome. Il colore del cartellino dice l'abbonamento, le tacche il modello. Nome del modello e grado si leggono nella scheda, al clic.
@@ -136,7 +144,7 @@ Un piano per ogni conversazione aperta, raccolti per progetto. Il clic porta a q
 
 | Segno | Significato |
 |---|---|
-| Finestre accese | qualcuno lavora; le sagome sono gli agenti |
+| Finestre accese | qualcuno lavora; le sagome sono gli agenti. Si accendono e si spengono con calma, una dopo l'altra |
 | Ponteggio | piano nato da meno di dieci minuti |
 | Luna | conversazione rimandata |
 | Orologino accanto al nome | ha automazioni accese; rosso se una è andata male |

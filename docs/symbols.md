@@ -56,6 +56,14 @@ The icon next to the head says what the agent is doing:
 
 Sentences in italics in the bubbles are jokes. The ones in bold are real data.
 
+### An empty room
+
+If nobody on a floor is working, waiting, asking or stopped by an error, there is no one in the room and the light is low. The conversation is still there: whoever leads the floor is in "Who works with whom", and the card says how long ago the work ended.
+
+When a message arrives, whoever leads the floor runs in and turns the light back on: sometimes braking too late and overshooting the desk, sometimes dropping the papers and picking them up, sometimes losing hold of the coffee, sometimes facing the wrong way in the lift. If the message is a phone call, the phone keeps ringing until someone gets there.
+
+After the answer everyone stays for another minute, then goes to the lift; whoever leads the floor is the last one out and turns off the light. If a message arrives in the meantime, they come back.
+
 ## The grade of the model
 
 On the name plate there are one to four **notches**: how capable the model used by the agent is. Four are golden. At a desk they are under the name, to the right of the subscription tag; for someone standing they are next to the name, and if there is no room only the name shows. The colour of the tag tells the subscription, the notches the model. The name of the model and its grade are in the card, on click.
@@ -136,7 +144,7 @@ One floor for every open conversation, grouped by project. A click takes you to 
 
 | Sign | Meaning |
 |---|---|
-| Lit windows | someone is working; the silhouettes are the agents |
+| Lit windows | someone is working; the silhouettes are the agents. They light up and go dark gently, one after the other |
 | Scaffolding | floor born less than ten minutes ago |
 | Moon | snoozed conversation |
 | Small clock next to the name | has automations on; red if one went badly |

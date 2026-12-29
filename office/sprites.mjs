@@ -247,9 +247,9 @@ export function paint(look, { pose, dir, frame, small, talk }) {
     pants = look.pants,
     shoe = '#2a2320'
 
-  const legs = small ? 3 : 5,
+  const legs = pose === 'crouch' ? 1 : small ? 3 : 5,
     trunk = small ? 5 : 7
-  const walking = ['walk', 'sheet', 'folder', 'box'].includes(pose) ? frame % 4 : 0
+  const walking = ['walk', 'sheet', 'folder', 'box', 'cup'].includes(pose) ? frame % 4 : 0
   const bob = walking % 2 ? 1 : pose === 'cheer' && frame % 2 ? 2 : 0
   const ground = FOOT.y - (pose === 'cheer' && frame % 2 ? 2 : 0)
   // gambe
@@ -260,8 +260,14 @@ export function paint(look, { pose, dir, frame, small, talk }) {
   }
   if (side) {
     const step = walking === 1 ? 2 : walking === 3 ? -2 : 0
-    leg(10, step < 0 ? 0 : step ? 1 : 0, -step)
-    leg(11, step > 0 ? 0 : step ? 1 : 0, step)
+    // chi frena punta i piedi in avanti
+    if (pose === 'skid') {
+      leg(12, 0, 0)
+      leg(14, 1, 0)
+    } else {
+      leg(10, step < 0 ? 0 : step ? 1 : 0, -step)
+      leg(11, step > 0 ? 0 : step ? 1 : 0, step)
+    }
   } else {
     leg(8, walking === 1 ? 2 : 0)
     leg(13, walking === 3 ? 2 : 0)
@@ -294,7 +300,15 @@ export function paint(look, { pose, dir, frame, small, talk }) {
     hand(ax, from + len)
   }
   if (side) {
-    if (['sheet', 'folder', 'box'].includes(pose)) {
+    if (pose === 'skid') {
+      rect(4, top, 5, 2, shade)
+      hand(3, top - 2)
+      rect(13, top - 1, 3, 2, shade)
+      hand(16, top - 3)
+    } else if (pose === 'crouch') {
+      rect(12, top + 3, 3, 3, shade)
+      hand(15, top + 5)
+    } else if (['sheet', 'folder', 'box', 'cup'].includes(pose)) {
       rect(11, top + 2, 4, 2, shade)
       hand(15, top + 2)
     } else if (pose === 'wave' || pose === 'talk') {
@@ -397,7 +411,7 @@ export function paint(look, { pose, dir, frame, small, talk }) {
     } else stamp(hair.rows, hx - 1, hy + hair.top)
     // espressione
     if (side) {
-      if (pose === 'cheer') rect(hx + 9, hy + 8, 2, 1, '#7a2f2c')
+      if (pose === 'cheer' || pose === 'skid') rect(hx + 9, hy + 7, 2, pose === 'skid' ? 2 : 1, '#7a2f2c')
     } else if (angry) {
       rect(hx + 2, hy + 4, 2, 1, colors.h)
       rect(hx + 8, hy + 4, 2, 1, colors.h)
@@ -562,6 +576,10 @@ export function paint(look, { pose, dir, frame, small, talk }) {
       hand(14 + f, top + 4)
       rect(14 + f, top + 1, 1, 3, '#f0c64a')
     } else hand(16, top + 4)
+  }
+  if (pose === 'cup' && !back) {
+    rect(side ? 16 : 15, top - 1, 4, 4, '#e8efed')
+    rect(side ? 17 : 16, top - 1, 2, 1, '#6b4226')
   }
   if (pose === 'drink' && !back) {
     const up = frame % 2,

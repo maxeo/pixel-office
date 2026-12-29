@@ -37,14 +37,15 @@ import {
   visitorOf,
 } from './office/plan.mjs'
 import { findPath } from './office/path.mjs'
-import { browsersOf, floorView, latestFloor, openProblems, peopleOf, placeBodies } from './office/scene.mjs'
+import { browsersOf, floorView, isEmpty, latestFloor, openProblems, peopleOf, placeBodies } from './office/scene.mjs'
 import { CUT, blocksOf, boxToPage, nearest, stripOf, toPage, toRoom, viewOf } from './office/blocks.mjs'
 import { compareStates, forksBetween, mergesBetween, movesBetween, operationsBetween, publishedBetween, switchesBetween, talkNews } from './office/events.mjs'
 import { BossScenes, variantOf } from './office/boss.mjs'
+import { ENTRANCES, LINGER, Shift, entranceSteps, sheetAt } from './office/entrance.mjs'
 import { INFLATE, PACK, Parcel, RISE } from './office/parcel.mjs'
 import { Switches } from './office/switches.mjs'
 import { Actor } from './office/actors.mjs'
-import { crewHtml, floorsOf, laddersOf } from './office/tower.mjs'
+import { crewHtml, floorsOf, laddersOf, outside } from './office/tower.mjs'
 import { WORKERS, chipOf, contrast, paint } from './office/sprites.mjs'
 import { drawLimits, isOver, paceOf, timeLeft, worstPace } from './office/furniture.mjs'
 import { alarmOf, hourText, leftText, scheduleText, whenText } from './office/schedule.mjs'
@@ -53,7 +54,7 @@ import { HIGHEST, gradeOf } from './office/grades.mjs'
 import { deskPlate, signBoxes } from './office/view.mjs'
 import { T, setLanguage, translate } from './lang/index.mjs'
 import { cardOf, forkLines, phaseLabel, renderChart, renderList } from './office/overlay.mjs'
-import { TIMES, Works, heightOf, shownOf, slideOf } from './office/works.mjs'
+import { TIMES, Works, glowOf, heightOf, shownOf, slideOf } from './office/works.mjs'
 import { AT, WIDE, ballAt, bitsAt, crewAt, dustAt, fallOf, fencesAt, flightOf, windowsAt } from './office/wreck.mjs'
 import { infoOf, lodgeOf, rowsOf } from './office/tower.mjs'
 import { looksOf } from './office/sprites.mjs'
@@ -2323,4 +2324,152 @@ test('gradi: la scheda dice modello e grado, e la Dimostrazione li ha tutti', ()
   const p = people.find(p => p.id === 'copie')
   p.model = 'opencode-go/<b>/minimax-m4'
   assert.ok(card('copie').includes(T.card.gradeGuess) && !card('copie').includes('<b>/'))
+})
+
+test('stanza vuota: resta chi guida il piano finché qualcuno lavora, aspetta, chiede o è in errore', () => {
+  const lead = status => agent('capo', status, { role: 'lead', parent: null }),
+    room = (people, more = {}) => {
+      const state = { ...makeState(), floor: { alone: false }, team: people, ...more }
+      return isEmpty(state, placeBodies(state, people))
+    }
+  assert.equal(room([lead('done')]), true)
+  assert.equal(room([lead('done'), agent('uno', 'done')]), true, 'anche i suoi agenti hanno finito')
+  for (const status of ['works', 'agents', 'queued', 'waits', 'asks', 'error']) {
+    assert.equal(room([lead(status)]), false, status)
+    assert.equal(room([lead('done'), agent('uno', status)]), false, `un agente: ${status}`)
+  }
+  // il palazzo e la stanza sono d'accordo: dove la luce è accesa, o c'è un segno, qualcuno c'è
+  for (const snoozed of [false, true])
+    for (const status of ['works', 'agents', 'queued', 'waits', 'asks', 'error', 'done']) {
+      const o = outside({ people: [lead(status)], snoozed })
+      if (o.light === 'on' || o.asks.length || o.errors) assert.equal(room([lead(status)]), false)
+    }
+  // una build in corso, senza nessuno che lavori secondo il registro: la sta seguendo qualcuno
+  const copy = { ...agent('uno', 'done'), copies: ['photo'] }
+  assert.equal(room([lead('done'), copy], { computers: makeState({ first: [build('photo', 1)] }).computers }), false)
+  // senza registro non si sa chi ha finito
+  assert.equal(room([lead('done')], { floor: null }), false)
+  assert.equal(room([]), false)
+})
+
+test('stanza vuota: chi se ne va e chi torna', () => {
+  const still = { empty: true, called: false, first: false },
+    s = new Shift()
+  assert.equal(s.update({ ...still, first: true }, 0), false)
+  assert.equal(s.away, true, 'aprendo la pagina non c’è già nessuno')
+  assert.equal(s.due(999), false)
+  assert.equal(s.update({ ...still, called: true }, 5), true, 'un messaggio lo richiama anche se il lavoro non risulta ancora')
+  assert.equal(s.update({ ...still, empty: false }, 8), false, 'una sola entrata')
+  assert.equal(s.update({ ...still, empty: false, called: true }, 9), false)
+  s.update(still, 20)
+  s.update(still, 50)
+  assert.deepEqual([s.due(20 + LINGER - 1), s.due(20 + LINGER)], [false, true])
+  // un altro messaggio prima dell'uscita fa ripartire l'attesa
+  s.update({ ...still, called: true }, 70)
+  assert.equal(s.due(20 + LINGER), false)
+  assert.equal(s.due(70 + LINGER), true)
+  s.away = true
+  assert.equal(s.update({ ...still, empty: false }, 200), true)
+  assert.equal(s.update({ ...still, empty: false, first: true }, 201), false, 'una stanza appena aperta non recita')
+})
+
+test('entrate: ognuna arriva al suo posto in pochi secondi, accende la luce e non lascia niente in giro', t => {
+  t.after(() => usePlan(true))
+  for (const main of [true, false])
+    for (const kind of [...ENTRANCES, 'walk']) {
+      usePlan(main)
+      const spot = spotOf({ area: 'lead' }),
+        a = new Actor('capo', DOOR),
+        seen = new Set()
+      let gag = null,
+        lit = 0,
+        done = 0,
+        time = 0
+      a.act(entranceSteps(kind, spot, { gag: k => ((gag = k), k && seen.add(k)), lamp: () => lit++, done: () => done++ }))
+      a.place(spot)
+      for (; !done && time < 20; time += 0.03) {
+        a.update(0.03)
+        assert.ok(a.x >= 0 && a.x <= 640 && a.y > 48 && a.y <= 296, `${kind} fuori a ${a.x},${a.y}`)
+      }
+      assert.deepEqual([a.x, a.y, a.hold, gag, lit, done], [spot.x, spot.y, null, null, 1, 1], kind)
+      assert.ok(time < 7.2, `${kind}: ${time.toFixed(1)} s`)
+      assert.equal(seen.size > 0, kind !== 'walk', kind)
+      assert.ok(a.settled || a.busy)
+    }
+  // interrotta a metà non lascia fogli in aria né mani occupate
+  for (const kind of ENTRANCES) {
+    const a = new Actor('capo', DOOR)
+    let gag = null,
+      done = 0
+    a.act(entranceSteps(kind, spotOf({ area: 'lead' }), { gag: k => (gag = k), lamp() {}, done: () => done++ }))
+    for (let i = 0; i < 90; i++) a.update(0.03)
+    a.skip()
+    assert.deepEqual([gag, a.hold, done, a.sliding], [null, null, 1, false], kind)
+  }
+  // la scelta dipende dal codice del messaggio, e capitano tutte
+  assert.deepEqual([...new Set(Array.from({ length: 60 }, (_, i) => variantOf(`m${i}`).entrance))].sort(), [...ENTRANCES].sort())
+  for (const i of [0, 3, 5]) assert.ok(sheetAt(i, 0).y > sheetAt(i, 0.4).y && sheetAt(i, 2).flat)
+})
+
+test('entrate: il messaggio aspetta chi arriva, e il telefono squilla a vuoto', () => {
+  for (const phone of [true, false]) {
+    const s = makeStage()
+    let arriving = true
+    s.scenes.stage.arriving = () => arriving
+    s.scenes.add({ id: idOf({ phone, after: 'leave' }), type: 'message', to: 'lead' })
+    s.run(4)
+    assert.deepEqual(s.log, phone ? ['ring'] : [], 'finché non arriva non comincia niente')
+    assert.equal(s.scenes.queue.length, 1)
+    arriving = false
+    s.run(3)
+    assert.equal(s.scenes.queue.length, 0)
+    assert.ok(phone ? s.log.includes('up') : s.log.includes('entra'), `${s.log}`)
+  }
+})
+
+test('lavori: le finestre si accendono e si spengono una dopo l’altra, e a riposo non si muove niente', () => {
+  const s = site('p/a', 'p/b'),
+    light = on => {
+      const rows = s.works.rows.map(({ key, group, id }) => ({ key, group, id, on: id === 'a' && on }))
+      return now => s.works.sync(rows, [], now)
+    },
+    glow = () => [0, 1, 2, 3, 4].map(i => glowOf(s.row('a').lit, i, 5))
+  assert.deepEqual(glow(), [0, 0, 0, 0, 0])
+  light(true)()
+  let last = glow(),
+    spent = 0
+  s.run(9000, t => {
+    const g = glow()
+    g.forEach((x, i) => {
+      assert.ok(x >= last[i] && x - last[i] < 0.06, 'sale piano, senza tornare indietro')
+      if (i) assert.ok(x <= g[i - 1], 'da sinistra')
+    })
+    assert.equal(s.row('b').lit, 0, 'gli altri piani restano fermi')
+    last = g
+    spent = t
+  })
+  assert.ok(spent > 2000 && spent < 3000, `${spent}`)
+  assert.deepEqual([glow(), s.run(16)], [[1, 1, 1, 1, 1], false])
+  light(false)()
+  s.run(1250)
+  assert.ok(glow()[4] === 0 && glow()[0] === 1, 'si spengono al contrario')
+  // aprendo la pagina, a scheda nascosta o con meno movimento la luce è già quella giusta
+  light(true)(true)
+  assert.deepEqual([glow(), s.run(16)], [[1, 1, 1, 1, 1], false])
+  light(false)()
+  s.works.finish(s.height)
+  assert.deepEqual([glow(), s.run(16)], [[0, 0, 0, 0, 0], false])
+})
+
+test('stanza vuota: nella Dimostrazione si svuota e si riempie, e chi non c’è si raggiunge dall’elenco', () => {
+  const at = t => floorView(translate(demoState(t, NOW)), 'demo-ricette'),
+    empty = t => isEmpty(at(t), placeBodies(at(t), peopleOf(at(t))))
+  assert.deepEqual([0, 17, 18, 30, 41, 151, 161, 251, 253].map(empty), [true, true, false, false, false, false, true, true, false])
+  const state = at(5),
+    people = peopleOf(state),
+    bodies = placeBodies(state, people),
+    scene = { state, people, bodies, problems: new Map() },
+    id = `person:${people[0].id}`
+  assert.match(cardOf(id, { ...scene, absent: bodies }, NOW), /In stanza non c’è/)
+  assert.doesNotMatch(cardOf(id, scene, NOW), /In stanza non c’è/)
 })

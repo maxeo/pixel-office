@@ -281,6 +281,7 @@ export const EN = {
     browserUnknown: 'Without the T3 Code registry there is no way to know who uses it',
     browserHelp:
       'The screen comes down when an agent on this floor uses the T3 Code browser. It goes back up when the agent closes it, when the turn ends, or a minute after the last time. The page on the screen is made up: the real one is never read.',
+    wentHome: 'Not in the room: nobody is working here now. Comes back when a message arrives',
     visitor: 'Leads a floor born from this one and is just passing by',
     cameFrom: name => `Comes from the floor "${name}"`,
     lastActivity: ago => `Last activity ${ago} ago`,

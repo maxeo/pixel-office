@@ -1,5 +1,6 @@
 // Le scene fra il capo (chi scrive agli agenti), chi guida il piano e gli agenti: una per volta, nell'ordine in cui sono
 // successe. Nessun disegno.
+import { ENTRANCES } from './entrance.mjs'
 import { AT_COFFEE, AT_COPIER, COPY_OUT, DOOR, AT_REGIA, DELIVERY_SPOT, ERRAND_SPOT, HANDOVER, nearOf } from './plan.mjs'
 
 /** Come si recita un evento dipende solo dal suo codice: lo stesso evento va sempre allo stesso modo. */
@@ -12,6 +13,7 @@ export function variantOf(id) {
     after: ['stay', 'coffee', 'leave'][(h >>> 4) % 3],
     walk: (h >>> 8) % 3 === 0,
     coffee: (h >>> 10) % 2 === 0,
+    entrance: ENTRANCES[(h >>> 12) % ENTRANCES.length],
   }
 }
 /** Quanto aspetta la risposta, in secondi, prima di andarsene da solo. */
@@ -23,7 +25,7 @@ const LONGEST = 45
  * dots(figura), dotsOnPhone(), joke(figura, genere) parlano; phone(stato) muove il telefono di chi guida; fly(da, a) lancia un
  * foglietto; answering() dice se si sta rispondendo a chi ha scritto;
  * ring(evento) fa suonare la sveglia, courier() chiama il fattorino e due(codice) dice se quel compito aspetta ancora che
- * l'agente si liberi.
+ * l'agente si liberi; arriving() dice se chi guida il piano sta arrivando di corsa.
  */
 export class BossScenes {
   constructor(stage) {
@@ -48,6 +50,15 @@ export class BossScenes {
     if (this.current && (this.current.done || now > this.current.limit)) {
       this.current = null
       this.stage.phone('')
+    }
+    // chi guida il piano sta arrivando: il messaggio lo aspetta, e se è una telefonata il telefono squilla a vuoto
+    if (!this.current && this.stage.arriving?.()) {
+      const e = this.queue[0]
+      if (e?.type === 'message' && !e.rung && variantOf(e.id).phone && !this.stage.boss() && this.stage.agent(e.to) === this.stage.lead()) {
+        this.queue[0] = { ...e, rung: true }
+        this.stage.phone('ring')
+      }
+      return
     }
     while (!this.current && this.queue.length) {
       const e = this.queue.shift(),
@@ -112,7 +123,7 @@ export class BossScenes {
     if (v.phone && !here && target === stage.lead()) {
       this.free(target).act([
         { go: target.spot },
-        { pose: 'stand', ms: 2400, dir: 'down', run: () => stage.phone('ring') },
+        { pose: 'stand', ms: e.rung ? 500 : 2400, dir: 'down', run: () => stage.phone('ring') },
         {
           pose: 'phone',
           ms: 4600,
@@ -134,6 +145,7 @@ export class BossScenes {
       ])
       return true
     }
+    if (e.rung) stage.phone('')
     const boss = this.free(stage.enter()),
       spot = this.spotFor(target)
     this.leaveAt = 0

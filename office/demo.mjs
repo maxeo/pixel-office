@@ -31,6 +31,13 @@ const TALK = [
   [162, 'message', null, 'regia', { phone: false, after: 'coffee' }],
   [176, 'reply', 'regia', null, {}], // scrive due volte, poi caffè
 ]
+/** Su un altro piano: la stanza è vuota, arriva un messaggio, e più tardi si svuota di nuovo e ne arriva un altro. */
+const CALLS = [
+  [18, 'message', null, 'capo-ricette', { phone: false, after: 'leave', entrance: 'papers' }],
+  [150, 'message', null, 'capo-ricette', { phone: false, after: 'leave' }],
+  [160, 'reply', 'capo-ricette', null, { coffee: false }],
+  [252, 'message', null, 'capo-ricette', { phone: true, entrance: 'skid' }],
+]
 const DOING = ['write', 'command', 'think', 'read', 'search', 'write', 'agent', 'tool']
 /** Chi c'è: codice, ruolo, chi l'ha chiamato e le sue cartelle. */
 const PEOPLE = [
@@ -136,13 +143,14 @@ function demoTower(t, base) {
     on = (a, b = 999) => t >= a && t < b,
     ACCOUNTS = accounts(),
     projects = T.demo.projects
-  const talk = TALK.filter(e => e[0] <= t).map(([at, type, from, to, want]) => ({
+  const talk = [...TALK, ...CALLS].filter(e => e[0] <= t).map(([at, type, from, to, want]) => ({
     id: idFor(type, at, want),
     type,
     at: base + at * 1000,
     ...(from && { from }),
     ...(to && { to }),
   }))
+  const ofRecipes = e => (e.to ?? e.from) === 'capo-ricette'
   const floorOf = id => (id === 'regia' ? 'casa' : id.replace('capo-', ''))
   const awaiting = id => {
     const last = talk.findLast(e => (e.type === 'message' && e.to === id) || (e.type === 'reply' && e.from === id))
@@ -171,6 +179,7 @@ function demoTower(t, base) {
     browser: browserOf(p.id),
     ...p,
     ...more,
+    ...(status === 'done' && more?.since && { last: more.since }),
     ...(status === 'works' && browserOf(p.id) && { operation: 'browser' }),
   })
   // chi guida non ha un nome suo: il titolo glielo dà la pagina, dal codice del piano
@@ -262,13 +271,20 @@ function demoTower(t, base) {
       { at: now - 3000 },
     ),
     floor('ricette', 'recipes', 7000, [
-      lead('ricette', on(40, 150) ? 'asks' : 'done', { since: on(40, 150) ? base + 40000 : base - 90 * MIN }),
-    ]),
+      on(40, 150)
+        ? lead('ricette', 'asks', { since: base + 40000 })
+        : awaiting('capo-ricette')
+          ? lead('ricette', 'works', { ...working(4), awaiting: awaiting('capo-ricette'), since: awaiting('capo-ricette') })
+          : lead('ricette', 'done', { since: on(160) ? base + 160000 : base - 90 * MIN }),
+    ], {
+      at: on(160, 252) ? base + 160000 : on(18) ? now : base - 90 * MIN,
+      events: talk.filter(ofRecipes),
+    }),
     floor('casa', 'example', 6000, team.filter(p => !travels(p)), {
       main: true,
       away: on(MOVE) ? ['sec-rest'] : [],
       at: now - 1000,
-      events: [...(on(RING) ? [errand] : []), ...talk].filter(e => now - e.at < 5 * MIN),
+      events: [...(on(RING) ? [errand] : []), ...talk.filter(e => !ofRecipes(e))].filter(e => now - e.at < 5 * MIN),
       due: on(RING, START) ? [errand] : [],
       tasks: [
         task(

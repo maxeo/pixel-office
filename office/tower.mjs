@@ -8,7 +8,7 @@ import { onForget } from './canvas.mjs'
 import { C, frame, tintOf, tintOfFloor } from './furniture.mjs'
 import { MARGIN, drawHole, drawWreck, facadeAt } from './crane.mjs'
 import { AT, WIDE, flightOf } from './wreck.mjs'
-import { Works, heightOf, shownOf, slideOf } from './works.mjs'
+import { Works, glowOf, heightOf, shownOf, slideOf } from './works.mjs'
 import { BOSS_LOOK, LEAD, looksOf, sprite } from './sprites.mjs'
 
 const written = {}
@@ -104,8 +104,8 @@ const ago = ms => {
         : `${Math.floor(m / 1440)} ${T.card.day}`
 }
 
-/** `dark` da 0 a 1: su un piano che si chiude le finestre si spengono una per volta. `gone` ed `edge`: quelle già smontate, e il muro. */
-function drawFloor(ctx, floor, now, t, { dark = 0, gone = [], edge = WIDE } = {}) {
+/** `lit` da 0 a 1 è quanta luce c'è, `dark` da 0 a 1: su un piano che si chiude le finestre si spengono una per volta. `gone` ed `edge`: quelle già smontate, e il muro. */
+function drawFloor(ctx, floor, now, t, { lit = 1, dark = 0, gone = [], edge = WIDE } = {}) {
   const o = outside(floor),
     wall = tintOfFloor(floor).wall,
     box = (x, y, w, h, c) => {
@@ -122,20 +122,24 @@ function drawFloor(ctx, floor, now, t, { dark = 0, gone = [], edge = WIDE } = {}
   for (let i = 0; i < WINDOWS; i++) {
     const x = 38 + i * 19,
       y = 4,
-      on = o.light === 'on' && i < Math.ceil((1 - dark) * WINDOWS)
+      glow = i < Math.ceil((1 - dark) * WINDOWS) ? glowOf(lit, i, WINDOWS) : 0,
+      on = glow > 0.5
     if (gone[i]) {
       frame(ctx, x, y, 16, 13, '#0e1615', wall[1])
       box(x + 2, y + 10, 3, 2, wall[1])
       box(x + 11, y + 9, 3, 3, wall[1])
       continue
     }
-    frame(ctx, x, y, 16, 13, on ? '#f3cf7a' : '#5a5440')
-    if (on) {
+    frame(ctx, x, y, 16, 13, '#5a5440')
+    if (glow) {
+      ctx.globalAlpha = glow
+      frame(ctx, x, y, 16, 13, '#f3cf7a')
       box(x + 1, y + 1, 14, 2, '#fff0bd')
       box(x + 1, y + 10, 14, 2, '#c99a4c')
+      ctx.globalAlpha = 1
     }
     // una sagoma per ogni persona che lavora, le altre stanno ferme
-    if (i < o.working + o.waiting && (on || !dark)) {
+    if (i < o.working + o.waiting && (on || (!dark && o.light !== 'on'))) {
       const bob = i < o.working ? (t + i) % 2 : 0,
         px = x + 5 + (i < o.working ? ((t >> 1) + i) & 1 : 0),
         dark = i < o.working ? '#4a3417' : '#8a6c38'
@@ -183,7 +187,7 @@ export function rowsOf(tower, current, now) {
   let group = null,
     project
   return floorsOf(tower).flatMap(f => {
-    const row = () => ({ key: `floor:${f.id}`, group, id: f.id, floor: f, html: button(f, current, now) })
+    const row = () => ({ key: `floor:${f.id}`, group, id: f.id, floor: f, on: outside(f).light === 'on', html: button(f, current, now) })
     if (f.project === project) return [row()]
     project = f.project
     // due progetti possono avere lo stesso nome
@@ -346,7 +350,7 @@ function move(now) {
   prune()
   place()
   for (const r of works.rows)
-    if (r.floor && ((r.leaving && r.dark) || r.wreck !== undefined || r.facade)) {
+    if (r.floor && (r.lit !== r.painted || (r.leaving && r.dark) || r.wreck !== undefined || r.facade)) {
       const facade = r.wreck === undefined ? '' : JSON.stringify(facadeAt(r.wreck, r.short))
       if (!facade || facade !== r.facade) paintRow(r)
       r.facade = facade
@@ -476,7 +480,10 @@ function drawLadders() {
     li.classList.toggle('crossed', !!clears[i])
   })
 }
-const paintRow = r => drawFloor(rowOf(r.id).querySelector('canvas').getContext('2d'), r.floor, latest.now, tick, r.wreck === undefined ? { dark: r.dark } : facadeAt(r.wreck, r.short))
+const paintRow = r => {
+  r.painted = r.lit
+  drawFloor(rowOf(r.id).querySelector('canvas').getContext('2d'), r.floor, latest.now, tick, { lit: r.lit, ...(r.wreck === undefined ? { dark: r.dark } : facadeAt(r.wreck, r.short)) })
+}
 function paint() {
   if (!visible()) return
   for (const r of works.rows) if (r.id) paintRow(r)

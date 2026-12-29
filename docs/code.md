@@ -31,6 +31,7 @@ In the `office/` folder:
 | `feed.mjs` | the round of the data, which goes on even after an error |
 | `events.mjs` | what changed between two states |
 | `boss.mjs` | the scenes between the boss, the agents, the courier and whoever leads a floor born from another |
+| `entrance.mjs` | the empty room: who leaves, when, and the ways whoever leads the floor runs back in |
 | `switches.mjs` | the scene of whoever switches provider or subscription: who waits for a turn and which tag shows meanwhile |
 | `parcel.mjs` | the parcel that leaves when a project publishes to GitHub |
 | `grades.mjs` | the table of model grades: the only place to update |
@@ -43,7 +44,7 @@ In the `office/` folder:
 | `overlay.mjs`, `bubbles.mjs`, `phrases.mjs` | cards, bubbles and list; the words |
 | `schedule.mjs` | the automations in words |
 | `tower.mjs` | the tower: order of the floors, ladders, rides in the lift |
-| `works.mjs` | the works on the tower: floors that open and close, ladders that are built and taken down |
+| `works.mjs` | the works on the tower: floors that open and close, ladders that are built and taken down, windows that light up |
 | `wreck.mjs`, `crane.mjs` | the dismantling of a floor: what happens at every moment, and the drawings |
 | `demo.mjs` | the made-up data of the demo |
 
