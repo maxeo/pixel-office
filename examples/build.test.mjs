@@ -51,6 +51,8 @@ test(
         workersFile: `${dir}/workers.json`,
         data: `${dir}/data`,
         adb: async () => '',
+        // i processi veri di questo PC non c'entrano con la prova
+        native: async () => 'procs ok\n',
       })
       /** Guarda finché non succede; la prova ha un tempo massimo. */
       const until = async (what, seen) => {

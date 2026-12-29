@@ -71,7 +71,7 @@ function background(date, computers, plain, floor) {
         name: c.name,
         note: c.off
           ? T.room.off
-          : c.age === null
+          : c.blind || c.age === null
             ? T.room.noData
             : c.age > 45000
               ? T.cards.stuck(c.age < 60000 ? `${Math.round(c.age / 1000)} s` : `${Math.floor(c.age / 60000)} min`)

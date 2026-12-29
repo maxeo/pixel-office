@@ -14,6 +14,7 @@ JavaScript senza librerie e senza compilazione, più un lettore in Python. I dis
 | `history.mjs` | le cose finite e le durate, su disco |
 | `serve.mjs` | serve la pagina e controlla da dove arriva una richiesta |
 | `parsers.mjs`, `team.mjs` | trasformano i testi letti in dati; funzioni pure |
+| `running.mjs` | gli elenchi dei processi di Windows: quali build ed emulatori girano e di chi sono |
 | `registry.py` | legge il registro di T3 Code |
 | `registry.mjs` | dalle righe del registro ai piani, alle persone e agli eventi |
 | `lang/` | tutti i testi, in italiano e inglese, e il nome del progetto |

@@ -32,6 +32,7 @@ function collectorIn(dir, ps, calls = []) {
     workersFile: `${dir}/workers.json`,
     data: `${dir}/data`,
     run,
+    native: async () => 'procs ok\n',
     adb: async () => '',
   })
 }

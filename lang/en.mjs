@@ -89,6 +89,8 @@ export const EN = {
     noConversations: 'The T3 Code registry can be read, but there are no open conversations.',
     emptyHelp: 'The README says what you can connect.',
     emptyDemo: 'Open the Demo',
+    unreachable: names => `${names}: unreachable`,
+    unread: names => `${names}: processes not read`,
     counts: (builds, emulators, queue) =>
       `${one(builds, 'build', 'builds')}, ${one(emulators, 'emulator', 'emulators')}, ${queue} queued`,
     atWork: n => (n ? one(n, 'agent at work', 'agents at work') : 'nobody at work'),
@@ -134,6 +136,7 @@ export const EN = {
     installing: () => 'installing the app',
     inUse: () => 'in use, no tests running',
     free: () => 'free',
+    on: () => 'on',
   },
   units: { steps: 'of the steps', tests: 'of the tests' },
   people: {
@@ -220,7 +223,7 @@ export const EN = {
       error: 'Stopped by an error',
       waits: 'Waiting for a test or a check',
       build: 'Build running',
-      test: 'Testing on an emulator',
+      test: 'On an emulator',
       result: 'Waiting for the build result',
       queue: 'Queued',
       writing: 'Writing code',
@@ -348,6 +351,7 @@ export const EN = {
     firstFour: 'The board has room for the first four.',
     cabinet: (builds, free, emulators) =>
       `${one(builds, 'build', 'builds')} running${free === null ? '' : ` · ${one(free, 'free slot', 'free slots')}`} · ${one(emulators, 'emulator', 'emulators')} on`,
+    notRead: 'What is running is unknown: the process list has not been read yet.',
     wholePc: 'This is the load of the whole computer, not just of this floor.',
     elsewhere: n => `${one(n, 'build', 'builds')} running for another floor.`,
     whoUses: 'Not known who is using it',
@@ -420,7 +424,7 @@ export const EN = {
     queue: 'Queue',
     vacant: 'Vacant',
     noData: 'no data',
-    off: 'off',
+    off: 'no answer',
     tasks: 'Automations',
     at: hour => `at ${hour}`,
     onCall: 'on call',

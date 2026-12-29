@@ -93,6 +93,8 @@ export const IT = {
     noConversations: 'Il registro di T3 Code si legge, ma non ci sono conversazioni aperte.',
     emptyHelp: 'Che cosa si può collegare è scritto nel README.',
     emptyDemo: 'Apri la Dimostrazione',
+    unreachable: names => `${names}: non raggiungibile`,
+    unread: names => `${names}: processi non letti`,
     counts: (builds, emulators, queue) =>
       `${one(builds, 'build', 'build')}, ${one(emulators, 'emulatore', 'emulatori')}, ${queue} in coda`,
     atWork: n => (n ? one(n, 'agente al lavoro', 'agenti al lavoro') : 'nessuno al lavoro'),
@@ -138,6 +140,7 @@ export const IT = {
     installing: () => 'installazione dell’app',
     inUse: () => 'in uso, senza prove in corso',
     free: () => 'libero',
+    on: () => 'acceso',
   },
   units: { steps: 'dei passi', tests: 'delle prove' },
   people: {
@@ -225,7 +228,7 @@ export const IT = {
       error: 'Fermo per un errore',
       waits: 'Aspetta una prova o un controllo',
       build: 'Build in corso',
-      test: 'Prova su un emulatore',
+      test: 'Su un emulatore',
       result: 'Aspetta l’esito della build',
       queue: 'In coda',
       writing: 'Scrive codice',
@@ -359,6 +362,7 @@ export const IT = {
     firstFour: 'Sulla lavagna ci stanno le prime quattro.',
     cabinet: (builds, free, emulators) =>
       `${builds} build in corso${free === null ? '' : ` · ${one(free, 'posto libero', 'posti liberi')}`} · ${one(emulators, 'emulatore acceso', 'emulatori accesi')}`,
+    notRead: 'Non si sa che cosa gira: l’elenco dei processi non è ancora stato letto.',
     wholePc: 'È il carico di tutto il computer, non solo di questo piano.',
     elsewhere: n => `${one(n, 'build in corso', 'build in corso')} per un altro piano.`,
     whoUses: 'Non si sa chi lo sta usando',
@@ -433,7 +437,7 @@ export const IT = {
     queue: 'In coda',
     vacant: 'Libero',
     noData: 'nessun dato',
-    off: 'spento',
+    off: 'non risponde',
     tasks: 'Automazioni',
     at: hour => `alle ${hour}`,
     onCall: 'a chiamata',

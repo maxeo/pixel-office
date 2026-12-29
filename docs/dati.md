@@ -9,9 +9,9 @@
 | Piani, agenti, messaggi, automazioni | registro di T3 Code | 2 secondi | `registry` |
 | Residuo degli abbonamenti | file dei consumi di T3 Code | 30 secondi | `limits` |
 | Processore e memoria di questo PC | contatori di Windows | 5 secondi | sempre |
-| Build e coda di questo PC | processi e cartella `builds` | 5 secondi | `builds` |
-| Emulatori e prove | cartella `builds` e server adb già acceso | 5 secondi | `builds` |
-| Build e carico degli altri computer | ssh | 15 secondi | `builds` e `computers` |
+| Build e coda di questo PC | processi di Windows e cartella `builds` | 10 e 5 secondi | `builds` |
+| Emulatori e prove | processi di Windows, cartella `builds` e server adb già acceso | 10 e 5 secondi | `builds` |
+| Build, emulatori e carico degli altri computer | ssh, una connessione per giro | 15 secondi | `builds` e `computers` |
 | PR | GitHub CLI | 60 secondi | `repository` |
 | Ultime modifiche nelle cartelle | git, senza lucchetti | 45 secondi | `projectGit` |
 | Push verso GitHub | registri che git tiene sul disco, senza rete | 3 secondi | un progetto git |
@@ -31,7 +31,7 @@ Si mostrano invece i titoli delle conversazioni, i nomi dei progetti, il fornito
 
 **I consumi.** T3 Code riscrive i suoi file quando vuole: la pagina legge anche l'ora dell'ultimo controllo (`checkedAt`) e quella dell'azzeramento (`resetsAt`). Dopo 30 minuti il dato è vecchio: si mostra spento, con la sua età. Se nel frattempo il periodo si è azzerato, il numero non vale più e non si mostra.
 
-**I processi.** Solo con `builds`, la pagina chiede a Windows l'elenco dei processi di Git Bash con le loro righe di comando: è l'unico modo per sapere quale build è in corso. Le righe non si conservano: di ogni processo restano numero, processo che l'ha avviato, cartella di lavoro ed emulatore usato. Di una build restano solo i compiti di Gradle riconosciuti (`assembleDebug`, `lint`…) e quanti filtri `--tests` ci sono. I valori delle opzioni, che possono essere password, non arrivano né in pagina né su disco. Un caso resta scoperto: un valore con spazi in cui una parola ha proprio la forma di un compito viene preso per un compito: quella parola si vede nella pagina e resta anche su disco, in `.data/history.json`.
+**I processi.** Solo con `builds`, la pagina chiede l’elenco dei processi con le loro righe di comando: quelli di Git Bash e di Windows su questo PC (da un PowerShell tenuto aperto), quelli di Windows sugli altri computer, dentro la stessa connessione ssh. È l’unico modo per sapere che cosa gira. Su questo PC l’elenco di Windows comprende anche le shell e `ssh`, che dicono quale cartella di lavoro sta usando quale emulatore o quale cartella di build. Le righe non si conservano e non arrivano in pagina. Di una build restano solo i compiti di Gradle riconosciuti (`assembleDebug`, `lint`…) e quanti filtri `--tests` ci sono. I valori delle opzioni, che possono essere password, non arrivano né in pagina né su disco. Un caso resta scoperto: un valore con spazi passato senza virgolette, in cui una parola ha proprio la forma di un compito, viene preso per un compito: quella parola si vede nella pagina e può restare anche su disco, in `.data/history.json`.
 
 ## Il registro di T3 Code
 
@@ -87,7 +87,16 @@ Si vedono i push fatti da questo PC, con qualunque programma usi git. Non quelli
 
 ## Build
 
-La cartella `builds` la scrive lo script che lancia Gradle; la pagina la legge soltanto. Un esempio completo è [examples/build.sh](../examples/build.sh).
+### Che cosa gira
+
+- **Build**: è vivo il programma che la chiede a Gradle (`gradlew`). Il demone di Gradle, che dopo resta acceso ad aspettare, non è una build.
+- **Emulatore**: gira la sua macchina virtuale o il suo lanciatore; la porta è quella di `-port` o quella su cui ascolta.
+- **Di chi è**: la cartella di una build su un altro computer si abbina a una cartella di lavoro di questo PC quando ha lo stesso nome o quello del suo ramo (anche accorciato, se va bene a una sola), o quando un comando partito da quella cartella di lavoro ci entra o lancia uno script lì dentro. Un emulatore è di chi lo sta comandando o l’ha fatto per ultimo; se no di chi l’ha acceso dalla propria cartella. Se non si capisce, il lavoro si mostra senza nome.
+- **Irraggiungibile**: dopo due letture di fila senza risposta il computer è dato come non raggiungibile e non si conta.
+
+### Lo script facoltativo
+
+La cartella `builds` la scrive lo script che lancia Gradle; la pagina la legge soltanto. Aggiunge avanzamento, esito e coda, e lo stesso lavoro non si conta due volte. Un esempio completo è [examples/build.sh](../examples/build.sh).
 
 | Percorso | Contenuto |
 |---|---|

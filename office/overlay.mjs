@@ -297,7 +297,10 @@ ${p.role === 'lead' && state.floor?.fork ? `<div class="item small">${forkLines(
     const c = state.computers.find(x => x.id === key)
     return (
       c &&
-      `<h2>${safe(c.name)}</h2>${meters(c)}${c.id === 'here' ? `<div class="item small">${T.card.wholePc}${c.elsewhere ? ` ${T.card.elsewhere(c.elsewhere)}` : ''}</div>` : ''}${c.shared ? '' : `<div class="item small">${T.card.cabinet(c.builds.length, c.off ? null : c.free, c.emulators.length)}</div>`}`
+      `<h2>${safe(c.name)}</h2>${meters(c)}${c.id === 'here' ? `<div class="item small">${T.card.wholePc}${c.elsewhere ? ` ${T.card.elsewhere(c.elsewhere)}` : ''}</div>` : ''}${c.shared || c.off ? '' : `<div class="item small">${c.blind || c.age === null ? T.card.notRead : T.card.cabinet(c.builds.length, c.free, c.emulators.length)}</div>`}${c.builds
+        .filter(b => !b.copy)
+        .map(b => build(b, now))
+        .join('')}`
     )
   }
   if (kind === 'phone') {

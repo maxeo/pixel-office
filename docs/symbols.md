@@ -92,7 +92,9 @@ The screen goes back up when the browser is closed, when the turn ends, or a min
 The strip above the desk has four icons: **setup** (gear), **code** (brackets), **package** (box), **tests** (tick). The lit one is running. The others do not mean "done" or "to do": that is not known.
 
 - **Cabinet of each computer**: three columns of lights, for processor, memory and graphics card. Smoke comes out at full load.
-- **Phones on the bench**: the emulators. Bright screen if testing, blue if free, black if starting up.
+- **Phones on the bench**: the emulators. Bright screen if testing or if it is known who uses it, blue if on and nobody is known to use it, black if starting up. Whoever it belongs to stands by it. On another computer the tests cannot be read: the card only says it is on or in use.
+- **Computer not answering**: its area is covered and the sign says so; the line at the top names it, and its builds are not counted as zero.
+- **Work with no name**: a build whose owner cannot be told has nobody at a desk; it is listed on the card of that computer’s cabinet.
 - **Pinboard**: the last finished things. Tick: succeeded. X: failed. Dash: interrupted. "?": result not read.
 - **Queue**: who is waiting for a slot.
 

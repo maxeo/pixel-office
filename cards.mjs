@@ -127,11 +127,21 @@ export function headline(state, now, trouble) {
   if (state.settingsWrong?.length) late.push(T.cards.wrong('settings.json', state.settingsWrong.join(', ')))
   if (state.tower?.strays?.length) late.push(T.cards.strays(state.tower.strays.join(', ')))
   if (state.workersWrong?.length) late.push(T.cards.wrong('workers.json', state.workersWrong.join(', ')))
+  // di un computer che non risponde non si sa che cosa gira: si dice accanto ai numeri, che non lo contano
+  const named = key => (state.computers ?? []).filter(c => c[key]).map(c => c.name).join(', '),
+    off = named('off'),
+    blind = named('blind')
   return {
     counts:
       state.builds === false
         ? T.page.atWork(atWork(state.tower))
-        : T.page.counts(state.buildCount, state.emulatorCount, state.queue.length),
+        : [
+            T.page.counts(state.buildCount, state.emulatorCount, state.queue.length),
+            off && T.page.unreachable(off),
+            blind && T.page.unread(blind),
+          ]
+            .filter(Boolean)
+            .join(' · '),
     note: `${trouble ? `<span class="warn">${trouble}.</span> ` : ''}${state.dataAt ? T.cards.dataAt(new Date(state.dataAt).toLocaleTimeString(T.locale)) : T.cards.firstData}${old(age, 20000)}${late.length ? ` · <span class="warn">${safe(late.join(', '))}</span>` : ''}`,
   }
 }

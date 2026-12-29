@@ -14,6 +14,7 @@ JavaScript with no libraries and no build step, plus a reader in Python. The dra
 | `history.mjs` | finished things and durations, on disk |
 | `serve.mjs` | serves the page and checks where a request comes from |
 | `parsers.mjs`, `team.mjs` | turn the text they are given into data; pure functions |
+| `running.mjs` | the Windows process lists: which builds and emulators are running and whose they are |
 | `registry.py` | reads the T3 Code database |
 | `registry.mjs` | from the database rows to floors, people and events |
 | `lang/` | every text, in Italian and English, and the name of the project |

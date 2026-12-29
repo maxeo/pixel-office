@@ -9,9 +9,9 @@
 | Floors, agents, messages, automations | T3 Code database | 2 seconds | `registry` |
 | What is left of the subscriptions | T3 Code usage files | 30 seconds | `limits` |
 | Processor and memory of this PC | Windows counters | 5 seconds | always |
-| Builds and queue on this PC | processes and `builds` folder | 5 seconds | `builds` |
-| Emulators and tests | `builds` folder and an adb server already running | 5 seconds | `builds` |
-| Builds and load of the other computers | ssh | 15 seconds | `builds` and `computers` |
+| Builds and queue on this PC | Windows processes and `builds` folder | 10 and 5 seconds | `builds` |
+| Emulators and tests | Windows processes, `builds` folder and an adb server already running | 10 and 5 seconds | `builds` |
+| Builds, emulators and load of the other computers | ssh, one connection per round | 15 seconds | `builds` and `computers` |
 | Pull requests | GitHub CLI | 60 seconds | `repository` |
 | Latest changes in the folders | git, without locks | 45 seconds | `projectGit` |
 | Pushes to GitHub | logs that git keeps on disk, no network | 3 seconds | a git project |
@@ -31,7 +31,7 @@ It does show conversation titles, project names, provider and model.
 
 **Usage.** T3 Code rewrites its files whenever it wants: the page also reads the time of the last check (`checkedAt`) and of the reset (`resetsAt`). After 30 minutes a figure is old: it is shown dimmed, with its age. If the period has reset since, the number no longer holds and is not shown.
 
-**Processes.** Only with `builds`, the page asks Windows for the list of Git Bash processes with their command lines: there is no other way to know which build is running. The lines are not kept: of each process there remain its number, the process that started it, its work folder and the emulator it uses. Of a build there remain only the Gradle tasks it recognises (`assembleDebug`, `lint`…) and how many `--tests` filters there are. The values of the options, which can be passwords, reach neither the page nor the disk. One case is not covered: in a value with spaces, a word that looks exactly like a task is taken for a task: that word is shown on the page and also stays on disk, in `.data/history.json`.
+**Processes.** Only with `builds`, the page asks for the lists of running processes with their command lines: Git Bash's and Windows' on this PC (from a PowerShell kept open), Windows' on the other computers, inside the same ssh connection. There is no other way to know what is running. On this PC the Windows list also includes shells and `ssh`, which tell which work folder is using which emulator or build folder. The lines are not kept and never reach the page. Of a build there remain only the Gradle tasks it recognises (`assembleDebug`, `lint`…) and how many `--tests` filters there are. The values of the options, which can be passwords, reach neither the page nor the disk. One case is not covered: in a value with spaces passed without quotes, a word that looks exactly like a task is taken for a task: that word is shown on the page and may also stay on disk, in `.data/history.json`.
 
 ## The T3 Code database
 
@@ -87,7 +87,16 @@ The page sees the pushes made from this PC, with any program that uses git. Not 
 
 ## Builds
 
-The `builds` folder is written by the script that runs Gradle; the page only reads it. A complete example is [examples/build.sh](../examples/build.sh).
+### What is running
+
+- **Build**: the program that asks Gradle for it (`gradlew`) is alive. The Gradle daemon, which stays on waiting afterwards, is not a build.
+- **Emulator**: its virtual machine or launcher is running; the port is the `-port` one or the one it listens on.
+- **Whose**: a build's folder on another computer is matched to a work folder of this PC when it has the same name or the name of its branch (even cut short, if only one fits), or when a command from that work folder enters it or runs a script inside it. An emulator belongs to who is commanding it now or did last; otherwise to who started it from their own folder. If it cannot be told, the work is shown without a name.
+- **Unreachable**: after two readings in a row without an answer the computer is shown as not answering and is not counted.
+
+### The optional script
+
+The `builds` folder is written by the script that runs Gradle; the page only reads it. It adds progress, result and queue, and the same work is not counted twice. A complete example is [examples/build.sh](../examples/build.sh).
 
 | Path | Content |
 |---|---|

@@ -75,22 +75,23 @@ I codici degli agenti, per intero, li elenca `python registry.py "$HOME/.t3/user
 
 ### Build, cartelle e PR
 
-La pagina può seguire anche le build Android con Gradle, su questo PC e su altri due. Serve uno script che scriva come va ogni build: ce n'è uno piccolo già pronto in [examples/build.sh](examples/build.sh), e [examples/settings-builds.json](examples/settings-builds.json) fa vedere le impostazioni.
+La pagina può seguire anche le build Android con Gradle e gli emulatori Android, su questo PC e su altri due. Li riconosce da quello che gira davvero: nessuno deve fare o scrivere niente. Si accende con `builds`. Uno script che scriva come va ogni build è facoltativo e aggiunge l’avanzamento: ce n’è uno piccolo già pronto in [examples/build.sh](examples/build.sh), e [examples/settings-builds.json](examples/settings-builds.json) fa vedere le impostazioni.
 
 | Voce | A che cosa serve |
 |---|---|
-| `builds` | La cartella dove scrive lo script ([che cosa contiene](docs/dati.md#build)). |
+| `builds` | La cartella dove scrive lo script ([che cosa contiene](docs/dati.md#build)). Senza lo script può restare vuota. |
 | `buildScript` | Il nome dello script. Di solito `build.sh`. |
 | `computers` | Al massimo tre: `first` e `second` (via ssh) e `here` (questo, che si vede sempre e su ogni piano: qui gli si dà un nome). Ognuno ha `id`, `name`, `slots` (i nomi dei posti per le build) e `usual` (quante build insieme sono normali); gli altri due anche `host` (il nome per ssh) e `folder` (scritta così: `/c/builds`). |
 | `projectGit` | La cartella `.git` del progetto, per trovare le cartelle di lavoro e vedere i push. |
 | `repository` | Il progetto su GitHub, `nome/progetto`, per le PR. |
-| `programs` | Percorsi diversi dai soliti per `bash`, `ssh`, `git`, `gh`, `nvidia`. |
+| `programs` | Percorsi diversi dai soliti per `bash`, `ssh`, `git`, `gh`, `nvidia`, `powershell`. |
 
 `workers.json` dice di chi è ogni cartella di lavoro; si parte da [examples/workers.json](examples/workers.json). `lead` è chi coordina, e il suo nome prende il posto del titolo sul piano principale; `helper` dà alla cartella un omino suo, aiutante di `who`; `folders` elenca altri nomi della stessa cartella.
 
 ## Limiti noti
 
 - Solo Windows, e solo le conversazioni di questo PC.
+- Build ed emulatori: senza lo script non ci sono avanzamento, esito né coda. Le prove si leggono solo sugli emulatori di questo PC. Una build lanciata da Android Studio non passa da `gradlew` e non si vede. Di chi è non sempre si capisce: allora il lavoro si mostra senza nome.
 - Se un aggiornamento di T3 Code cambia il registro, la pagina lo dice e non mostra agenti finché non viene adattata.
 
 ## Il resto

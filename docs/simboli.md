@@ -92,7 +92,9 @@ Il telo risale quando il browser si chiude, quando finisce il turno, o un minuto
 La striscia sopra la scrivania ha quattro icone: **preparazione** (ingranaggio), **codice** (parentesi), **pacchetto** (scatola), **prove** (spunta). Quella accesa è in corso. Le altre non vogliono dire «fatta» o «da fare»: non si sa.
 
 - **Armadio di ogni computer**: tre colonne di spie, cioè processore, memoria e scheda video. Il fumo esce quando è al massimo.
-- **Telefoni sul banco**: gli emulatori. Schermo chiaro se sta provando, azzurro se è libero, nero se si sta accendendo.
+- **Telefoni sul banco**: gli emulatori. Schermo chiaro se sta provando o se si sa chi lo usa, azzurro se è acceso e non si sa che qualcuno lo usi, nero se si sta accendendo. Chi ce l’ha ci sta accanto. Su un altro computer le prove non si leggono: la scheda dice solo che è acceso o in uso.
+- **Computer che non risponde**: la sua zona è coperta e il cartello lo dice; la riga in alto lo nomina, e le sue build non si contano come zero.
+- **Lavoro senza nome**: una build di cui non si sa di chi è non ha nessuno alla scrivania; è scritta nella scheda dell’armadio di quel computer.
 - **Bacheca**: le ultime cose finite. Spunta: riuscita. X: fallita. Trattino: interrotta. «?»: esito non letto.
 - **In coda**: chi aspetta un posto.
 

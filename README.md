@@ -75,22 +75,23 @@ The id of a conversation, for `floors` and `main`, is in the address of the page
 
 ### Builds, folders and pull requests
 
-The page can also follow Android builds with Gradle, on this PC and on two more. It needs a script that writes down how each build is going: there is a small one ready in [examples/build.sh](examples/build.sh), and [examples/settings-builds.json](examples/settings-builds.json) shows the settings.
+The page can also follow Android builds with Gradle and Android emulators, on this PC and on two more. It recognises them from what is really running: nobody has to do or write anything. `builds` switches this on. A script that writes down how each build is going is optional and adds the progress: there is a small one ready in [examples/build.sh](examples/build.sh), and [examples/settings-builds.json](examples/settings-builds.json) shows the settings.
 
 | Entry | What it is for |
 |---|---|
-| `builds` | The folder where the script writes ([what is in it](docs/data.md#builds)). |
+| `builds` | The folder where the script writes ([what is in it](docs/data.md#builds)). Without the script it may stay empty. |
 | `buildScript` | The name of the script. Usually `build.sh`. |
 | `computers` | Up to three: `first` and `second` (over ssh) and `here` (this one, always shown and on every floor: here you give it a name). Each has `id`, `name`, `slots` (the names of its build slots) and `usual` (how many builds at once are normal); the other two also `host` (the ssh name) and `folder` (written like `/c/builds`). |
 | `projectGit` | The `.git` folder of the project, to find its work folders and see the pushes. |
 | `repository` | The project on GitHub, `owner/project`, for the pull requests. |
-| `programs` | Unusual paths for `bash`, `ssh`, `git`, `gh`, `nvidia`. |
+| `programs` | Unusual paths for `bash`, `ssh`, `git`, `gh`, `nvidia`, `powershell`. |
 
 `workers.json` says who each work folder belongs to; start from [examples/workers.json](examples/workers.json). `lead` is who coordinates, and that name replaces the title on the main floor; `helper` gives the folder a person of its own, helping `who`; `folders` lists other names of the same folder.
 
 ## Known limits
 
 - Windows only, and only the conversations of this PC.
+- Builds and emulators: without the script there is no progress, result or queue. Tests are read only on the emulators of this PC. A build started by Android Studio does not go through `gradlew` and is not seen. Whose it is cannot always be told: then the work is shown without a name.
 - If a T3 Code update changes the database, the page says so and shows no agents until it is adapted.
 
 ## More

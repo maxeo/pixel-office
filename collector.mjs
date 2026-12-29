@@ -13,7 +13,19 @@ import { History } from './history.mjs'
 import { NO_PROJECT, Registry, buildFloors, limitsOf } from './registry.mjs'
 import { Pushes, gitFolderAbove } from './pushes.mjs'
 import {
+  ProcessReader,
+  REMOTE_PROCESSES,
+  buildCopies,
+  buildsOf,
+  copiesNamed,
+  emulatorsOf,
+  mentionsOf,
+  parseWindows,
+  resolveCopy,
+} from './running.mjs'
+import {
   closeRun,
+  copyIn,
   copyOf,
   countChecks,
   describeStep,
@@ -163,9 +175,13 @@ else timeout 15 powershell -NoProfile -Command '$e = Get-CimInstance Win32_PerfF
 fi
 exit 0
 `
+/** Dopo tante letture andate a vuoto di fila quello che si sapeva di un computer non vale più. */
+const LOST = 2
+/** Per quanto vale quello che un comando di qui ha detto di una copia. */
+const SAID = 30 * 60000
 /**
  * La raccolta, ferma finché non si chiama `start`. `settingsFile`, `workersFile` e `data` sono i file di questo PC; `run` e
- * `adb` lanciano i comandi, e nelle prove sono finti.
+ * `adb` lanciano i comandi, `native` elenca i processi di Windows, e nelle prove sono finti.
  */
 export function createCollector({
   settingsFile = path.join(HERE, 'settings.json'),
@@ -173,6 +189,7 @@ export function createCollector({
   data = path.join(HERE, '.data'),
   run = runProgram,
   adb = adbShell,
+  native,
 } = {}) {
   let settings = readSettings(settingsFile)
   const { repository: REPOSITORY = '', buildScript: SCRIPT = 'build.sh' } = settings,
@@ -184,6 +201,7 @@ export function createCollector({
     git: 'C:/Program Files/Git/mingw64/bin/git.exe',
     gh: 'C:/Program Files/GitHub CLI/gh.exe',
     nvidia: 'C:/Windows/System32/nvidia-smi.exe',
+    powershell: 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe',
     ...settings.programs,
   }
   /** I computer, nell'ordine della stanza: `first` e `second` si raggiungono via ssh, `here` è questo. */
@@ -194,6 +212,9 @@ export function createCollector({
   const REMOTES = COMPUTERS.filter(c => c.id !== 'here' && c.host && c.folder)
   const SLOT_HOST = Object.fromEntries(COMPUTERS.flatMap(c => c.slots.map(s => [s, c.id])))
   const nameOf = id => COMPUTERS.find(c => c.id === id)?.name ?? ''
+
+  const reader = native ? null : new ProcessReader(PROGRAMS.powershell)
+  native ??= reader.read
 
   const history = new History(path.join(data, 'history.json'))
   function saveHistory() {
@@ -237,6 +258,7 @@ export function createCollector({
   const sources = {
     ...(BUILDS && {
       processes: { name: [['source', 'processes']], every: 5000 },
+      windows: { name: [['source', 'processes']], every: 10000 },
       emulators: { name: [['source', 'emulators']], every: 5000 },
     }),
     ...Object.fromEntries((BUILDS ? REMOTES : []).map(c => [c.id, { name: c.name, every: 15000 }])),
@@ -244,7 +266,14 @@ export function createCollector({
     ...(REPOSITORY && { github: { name: [['source', 'github']], every: 60000 } }),
     activity: { name: [['source', 'activity']], every: 45000 },
   }
-  for (const s of Object.values(sources)) Object.assign(s, { at: 0, tried: 0, busy: false })
+  for (const s of Object.values(sources)) Object.assign(s, { at: 0, tried: 0, busy: false, fails: 0 })
+  const succeeded = s => Object.assign(s, { at: Date.now(), fails: 0 }),
+    failedRead = (s, e) => Object.assign(s, { error: e.message, fails: s.fails + 1 })
+  /** Di un computer non si sa che cosa gira: le ultime letture sono andate a vuoto. */
+  const lost = id => {
+    const s = sources[id === 'here' ? 'windows' : id]
+    return !!s && (s.fails >= LOST || (s.fails > 0 && !s.at))
+  }
 
   let processes = new Map(),
     folders = new Map(),
@@ -259,17 +288,44 @@ export function createCollector({
   const ending = [] // build finite di cui manca ancora l'esito
   let waiting = []
   const emulators = new Map() // porta → stato
+  // quello che gira davvero
+  let windows = new Map() // i processi di Windows di questo PC
+  let msys = new Map() // numero di Windows → numero di Git Bash
+  let mentions = { ports: [], copies: [] } // che cosa nominano i comandi di qui
+  const said = new Map() // copia di un altro computer → cartella di lavoro → quando
+  const owners = new Map() // «computer:porta:inizio» → cartella di lavoro
+  let folderNames = new Set() // le cartelle di lavoro che ci sono
 
   const collect = {
     async processes() {
-      const text = await run(PROGRAMS.bash, ['-c', 'ps -ef; ls -l /proc/[0-9]*/cwd 2>/dev/null; echo fine'], { timeout: 15000 })
+      const text = await run(
+        PROGRAMS.bash,
+        [
+          '-c',
+          'ps -ef; ls -l /proc/[0-9]*/cwd 2>/dev/null; for p in /proc/[0-9]*; do read -r w < $p/winpid && echo "win ${p#/proc/} $w"; done 2>/dev/null; echo fine',
+        ],
+        { timeout: 15000 },
+      )
       const names = aliases(),
         next = parseProcesses(text, SCRIPT, names)
       if (!next.size) throw new Error('no processes')
       processes = next
       folders = parseFolders(text, names)
+      msys = new Map([...text.matchAll(/^win (\d+) (\d+)\r?$/gm)].map(m => [+m[2], +m[1]]))
       readBuilds()
       readQueue()
+    },
+    async windows() {
+      const all = parseWindows(await native())
+      if (!all) throw new Error('no processes')
+      windows = all
+      mentions = mentionsOf(all, pid => (msys.has(pid) ? copyOf(msys.get(pid), processes, folders) : null), REMOTES)
+      const now = Date.now()
+      for (const { name, copy } of mentions.copies) said.set(name, (said.get(name) ?? new Map()).set(copy, now))
+      for (const [name, copies] of said) {
+        for (const [copy, at] of copies) if (now - at > SAID) copies.delete(copy)
+        if (!copies.size) said.delete(name)
+      }
     },
     async gpu() {
       hereGpu = parseGpu(`gpu ${await run(PROGRAMS.nvidia, NVIDIA_QUERY, { timeout: 10000 })}`)
@@ -277,9 +333,12 @@ export function createCollector({
     ...Object.fromEntries(REMOTES.map(c => [c.id, () => collectRemote(c)])),
     async emulators() {
       const dir = `${BUILDS}/emulators`
-      const ports = list(dir).filter(p => /^\d+$/.test(p))
+      const tickets = list(dir).filter(p => /^\d+$/.test(p))
+      // di quelli di questo PC si leggono anche le prove, biglietto o no; di quelli degli altri, senza biglietto, niente
+      const local = lost('here') ? [] : emulatorsOf(windows).map(e => e.port)
+      const ports = [...new Set([...tickets, ...local])]
       for (const port of emulators.keys()) if (!ports.includes(port)) dropEmulator(port)
-      await Promise.all(ports.map(port => readEmulator(port, `${dir}/${port}`)))
+      await Promise.all(ports.map(port => readEmulator(port, tickets.includes(port) ? `${dir}/${port}` : null)))
     },
     async github() {
       const text = await run(
@@ -344,14 +403,23 @@ export function createCollector({
     }
     activity = next
     branches = nextBranches
+    folderNames = new Set(Object.keys(next))
   }
 
+  /** Quando è cominciato un processo di là, secondo l'orologio di qui: deciso la prima volta, se no ballerebbe a ogni lettura. */
+  function steady(processes, before) {
+    for (const p of processes?.values() ?? []) {
+      const old = before?.get(p.pid)
+      if (old && Math.abs(old.start - p.start) < 30000) p.start = old.start
+    }
+    return processes
+  }
   async function collectRemote({ id, host, folder }) {
     const withGpu = Date.now() - (remotes[id]?.gpu?.at ?? 0) > 28000
     const text = await run(
       PROGRAMS.ssh,
       ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, '"C:\\Program Files\\Git\\bin\\bash.exe" -s'],
-      { timeout: 40000, input: remoteScript(folder) + (withGpu ? REMOTE_GPU : 'exit 0\n') },
+      { timeout: 40000, input: remoteScript(folder) + REMOTE_PROCESSES + (withGpu ? REMOTE_GPU : 'exit 0\n') },
     )
     const now = Date.now(),
       r = { live: new Set(), status: {}, cpu: null, load: remotes[id]?.load ?? null, memory: null, gpu: remotes[id]?.gpu ?? null }
@@ -375,6 +443,9 @@ export function createCollector({
       }
     }
     if (!r.cpu) throw new Error('bad answer')
+    // senza l'elenco non si sa che cosa gira: meglio dirlo che mostrare niente
+    r.processes = steady(parseWindows(text, clock), remotes[id]?.processes)
+    if (!r.processes) throw new Error('no processes')
     const before = remotes[id]?.cpu
     if (before) {
       const busy = r.cpu.busy - before.busy,
@@ -655,9 +726,9 @@ export function createCollector({
     const now = Date.now()
     let e = emulators.get(port)
     if (!e) emulators.set(port, (e = { tracker: newTracker(), lastAt: 0, seen: new Set(), ok: 0, instrument: 0 }))
-    const host = (readText(`${dir}/host`) ?? '').trim()
+    const host = dir ? (readText(`${dir}/host`) ?? '').trim() : 'here'
     e.host = (COMPUTERS.find(c => c.id === host || c.host === host) ?? COMPUTERS[0])?.id
-    e.pid = +(readText(`${dir}/pid`) ?? 0)
+    e.pid = dir ? +(readText(`${dir}/pid`) ?? 0) : 0
     // chi lo sta usando: il lancio di una prova, o qualunque comando che lo nomina
     const users = [...processes.values()].filter(p => p.ports.includes(port)),
       instrument = users.find(p => p.instrument)
@@ -743,6 +814,139 @@ export function createCollector({
     return v
   }
 
+  // ---- quello che gira davvero
+
+  /** La cartella di lavoro di un nome di copia visto su un altro computer, o null. */
+  const copyNamed = name =>
+    resolveCopy(name, {
+      folders: new Set([...folderNames, ...Object.entries(workers).flatMap(([copy, w]) => (w.lead ? [] : [copy]))]),
+      branches,
+      learned: new Map([...said].map(([n, copies]) => [n, new Set(copies.keys())])),
+    })
+  /** La cartella di lavoro di un gruppo di nomi, se ne indicano una sola. */
+  const oneOf = names => {
+    const found = new Set(names.map(copyNamed).filter(Boolean))
+    return found.size === 1 ? [...found][0] : null
+  }
+  const processesOn = id => (lost(id) ? new Map() : id === 'here' ? windows : (remotes[id]?.processes ?? new Map()))
+
+  /** Le build che girano su un computer e che nessun biglietto racconta già. */
+  function seenBuilds(c, tickets) {
+    const found = buildsOf(processesOn(c.id)).map(b => {
+      const names = c.id === 'here' ? [] : buildCopies(b.line, c.folder),
+        copy =
+          c.id === 'here'
+            ? (b.line.map(p => copyIn(p.command, aliases()) ?? (msys.has(p.pid) ? copyOf(msys.get(p.pid), processes, folders) : null)).find(Boolean) ?? '')
+            : (oneOf(names) ?? '')
+      return { ...b, copy, names }
+    })
+    // lo stesso lavoro non si conta due volte: a ogni biglietto se ne toglie uno, prima quello della stessa copia
+    for (const t of tickets) {
+      const same = b => t.copy && (b.copy === t.copy || b.names.includes(t.copy) || b.names.includes(t.copy.slice(0, 11)))
+      let i = found.findIndex(same)
+      if (i < 0) i = found.findIndex(b => !t.copy || !b.copy)
+      if (i >= 0) found.splice(i, 1)
+    }
+    return found
+  }
+  const seenBuildView = b => ({
+    ...person(b.copy),
+    text: b.build.text,
+    start: b.start,
+    last: history.last(b.build) ?? 0,
+    percent: null,
+    unit: '',
+    detail: [['silent']],
+    failed: 0,
+    names: [],
+    phase: null,
+    tests: 0,
+  })
+
+  /** Chi sta usando un emulatore adesso, secondo i comandi di qui e quelli del suo computer. */
+  function usersOf(c, port) {
+    const here = mentions.ports.filter(m => m.port === port && (!m.hosts.length || m.hosts.includes(c.id))),
+      naming = new RegExp(`emulator-${port}(?!\\d)`),
+      all = processesOn(c.id),
+      there =
+        c.id === 'here'
+          ? []
+          : [...all.values()]
+              .filter(p => naming.test(p.command))
+              .map(p => {
+                const line = [p, all.get(p.parent), all.get(all.get(p.parent)?.parent)].filter(Boolean)
+                return {
+                  copy: oneOf(line.flatMap(x => copiesNamed(x.command, c.folder))),
+                  install: /\binstall\b/.test(p.command),
+                  instrument: p.command.includes('am instrument'),
+                }
+              })
+    return [...here, ...there]
+  }
+  /** Di chi è un emulatore: chi lo usa; se adesso non lo usa nessuno, chi l'ha usato per ultimo o l'ha acceso. */
+  function ownerOf(c, e, users) {
+    const key = `${c.id}:${e.port}:${e.start}`,
+      before = owners.get(key),
+      testing = users.find(u => u.instrument && u.copy)?.copy,
+      using = new Set(users.map(u => u.copy).filter(Boolean))
+    let copy = testing
+    if (!copy && using.size === 1) copy = [...using][0]
+    else if (!copy && using.size > 1) copy = using.has(before) ? before : ''
+    else if (!copy) copy = before || (c.id === 'here' ? '' : (oneOf(e.line.flatMap(p => copiesNamed(p.command, c.folder))) ?? ''))
+    if (copy) owners.set(key, copy)
+    return copy
+  }
+  /** Un emulatore di un altro computer senza biglietto: si sa che è acceso e, forse, di chi è. Le prove non si leggono. */
+  function seenEmulatorView(c, e, now) {
+    const users = usersOf(c, e.port),
+      copy = ownerOf(c, e, users),
+      install = users.some(u => u.install)
+    return {
+      port: e.port,
+      ...person(copy),
+      text: [[install ? 'installing' : users.length ? 'inUse' : 'on']],
+      start: e.start,
+      percent: null,
+      unit: '',
+      detail: '',
+      failed: 0,
+      names: [],
+      state: copy || users.length ? 'busy' : 'idle',
+      tests: 0,
+      age: now - sources[c.id].at,
+    }
+  }
+  /** Gli emulatori di ogni computer: quelli che girano e quelli dei biglietti, una volta sola. */
+  function emulatorsByComputer(now) {
+    const seen = new Map(COMPUTERS.map(c => [c.id, emulatorsOf(processesOn(c.id))])),
+      tickets = [...emulators].filter(([, e]) => processes.has(e.pid))
+    const out = new Map(COMPUTERS.map(c => [c.id, []])),
+      told = new Set()
+    for (const [port, e] of tickets) {
+      // se gira da una parte sola, è lì che sta, qualunque cosa dica il biglietto
+      const where = COMPUTERS.filter(c => seen.get(c.id).some(x => x.port === port)),
+        c = where.find(c => c.id === e.host) ?? (where.length === 1 ? where[0] : COMPUTERS.find(c => c.id === e.host))
+      const view = emulatorView(port, e, now),
+        running = seen.get(c.id).find(x => x.port === port)
+      told.add(`${c.id}:${port}`)
+      out.get(c.id).push(view.copy || !running ? view : { ...view, ...person(ownerOf(c, running, usersOf(c, port))) })
+    }
+    for (const c of COMPUTERS)
+      for (const x of seen.get(c.id)) {
+        if (told.has(`${c.id}:${x.port}`)) continue
+        const local = c.id === 'here' && emulators.get(x.port)
+        if (!local) {
+          if (c.id !== 'here') out.get(c.id).push(seenEmulatorView(c, x, now))
+          continue
+        }
+        const view = emulatorView(x.port, local, now),
+          copy = view.copy || ownerOf(c, x, usersOf(c, x.port))
+        out.get(c.id).push({ ...view, ...person(copy), ...(copy && view.state === 'idle' && local.ok ? { state: 'busy', text: [['on']], start: x.start } : {}) })
+      }
+    for (const list of out.values()) list.sort((a, b) => a.port - b.port)
+    return out
+  }
+
   // ---- stato da servire
 
   let cpuBefore = null,
@@ -764,16 +968,19 @@ export function createCollector({
     const now = Date.now(),
       all = [...builds.values()]
     const age = s => (sources[s]?.at ? now - sources[s].at : null)
-    const live = [...emulators].filter(([, e]) => processes.has(e.pid)).sort()
+    const phones = emulatorsByComputer(now)
     // un computer spento lascia un segno con la data accanto ai posti
     const off = c => !!c.host && now - mtime(`${BUILDS}/locks/.${c.host}-off`) < 600000
     const computers = COMPUTERS.map(c => {
-      const mine = all.filter(b => b.host === c.id),
+      const tickets = all.filter(b => b.host === c.id),
+        mine = [...tickets.map(b => buildView(b, now)), ...seenBuilds(c, tickets).map(seenBuildView)],
         r = remotes[c.id]
       return {
         id: c.id,
         name: c.name,
-        off: off(c) && !mine.length,
+        off: !mine.length && (off(c) || (c.id !== 'here' && lost(c.id))),
+        // di questo PC: è acceso, ma l'elenco dei processi non si legge
+        blind: c.id === 'here' && lost(c.id),
         load: c.id === 'here' ? hereLoad : (r?.load ?? null),
         memory:
           c.id === 'here'
@@ -782,16 +989,16 @@ export function createCollector({
         gpu: c.id === 'here' ? hereGpu : r?.gpu && now - r.gpu.at < 180000 ? r.gpu : null,
         age: c.id === 'here' ? 0 : age(c.id),
         free: c.slots.length ? Math.max(0, c.usual - mine.length) : null,
-        builds: mine.map(b => buildView(b, now)),
-        emulators: live.filter(([, e]) => e.host === c.id).map(([port, e]) => emulatorView(port, e, now)),
+        builds: mine,
+        emulators: phones.get(c.id),
       }
     })
     const team = buildTeam(workers)
     body = JSON.stringify({
       now,
       computers,
-      buildCount: all.length,
-      emulatorCount: live.length,
+      buildCount: computers.reduce((n, c) => n + c.builds.length, 0),
+      emulatorCount: computers.reduce((n, c) => n + c.emulators.length, 0),
       queue: waiting.map(q => ({ ...q, ...person(q.copy) })),
       ending: ending.map(b => ({ ...person(b.copy), host: b.host, text: b.build.text, start: b.start, end: b.end })),
       tower: towerView(team, now),
@@ -833,12 +1040,8 @@ export function createCollector({
       s.tried = now
       collect[name]()
         .then(
-          () => {
-            s.at = Date.now()
-          },
-          e => {
-            s.error = e.message
-          },
+          () => succeeded(s),
+          e => failedRead(s, e),
         )
         .finally(() => {
           s.busy = false
@@ -876,9 +1079,9 @@ export function createCollector({
       for (const [name, s] of Object.entries(sources))
         try {
           await collect[name]()
-          s.at = Date.now()
+          succeeded(s)
         } catch (e) {
-          s.error = e.message
+          failedRead(s, e)
         }
       finishBuilds()
       saveHistory()
@@ -899,6 +1102,7 @@ export function createCollector({
     stop() {
       timers.splice(0).forEach(clearInterval)
       registry?.stop()
+      reader?.stop()
     },
   }
 }
